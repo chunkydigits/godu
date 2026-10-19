@@ -32,7 +32,8 @@ public sealed class UserProvisioningService : IUserProvisioningService
 
         if (existing is not null)
         {
-            await TryStoreEmailAsync(existing.UserId, emailHint, cancellationToken).ConfigureAwait(false);
+            await TryStoreProfileAsync(existing.UserId, displayNameHint, emailHint, cancellationToken)
+                .ConfigureAwait(false);
             return existing.UserId;
         }
 
@@ -71,13 +72,15 @@ public sealed class UserProvisioningService : IUserProvisioningService
         return userId;
     }
 
-    private async Task TryStoreEmailAsync(
+    private async Task TryStoreProfileAsync(
         string userId,
+        string? displayNameHint,
         string? emailHint,
         CancellationToken cancellationToken)
     {
+        var displayName = NormaliseDisplayName(displayNameHint);
         var email = NormaliseEmail(emailHint);
-        if (email is null)
+        if (displayName is null && email is null)
         {
             return;
         }
@@ -88,17 +91,37 @@ public sealed class UserProvisioningService : IUserProvisioningService
             return;
         }
 
-        if (string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+        var changed = false;
+        if (displayName is not null
+            && !string.Equals(user.DisplayName, displayName, StringComparison.Ordinal))
+        {
+            user.DisplayName = displayName;
+            changed = true;
+        }
+
+        if (email is not null
+            && !string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+        {
+            user.Email = email;
+            changed = true;
+        }
+
+        if (!changed)
         {
             return;
         }
 
-        user.Email = email;
         user.UpdatedUtc = DateTime.UtcNow;
         await _users.UpdateAsync(user, cancellationToken).ConfigureAwait(false);
     }
 
     private static string? NormaliseEmail(string? value)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
+
+    private static string? NormaliseDisplayName(string? value)
     {
         var trimmed = value?.Trim();
         return string.IsNullOrEmpty(trimmed) ? null : trimmed;

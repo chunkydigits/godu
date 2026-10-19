@@ -36,7 +36,6 @@ public sealed class UserProvisioningServiceTests
 
         userId.Should().Be("usr_existing");
         _users.Verify(r => r.CreateAsync(It.IsAny<UserDocument>(), It.IsAny<CancellationToken>()), Times.Never);
-        _users.Verify(r => r.GetByIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
