@@ -37,6 +37,15 @@
               <mat-icon matListItemIcon>home</mat-icon>
               <span matListItemTitle>Home</span>
             </a>
+            <a
+              mat-list-item
+              routerLink="/"
+              fragment="pricing"
+              routerLinkActive="page__nav-item--active"
+            >
+              <mat-icon matListItemIcon>sell</mat-icon>
+              <span matListItemTitle>Pricing</span>
+            </a>
             @if (isAuthenticated$ | async) {
               <a
                 mat-list-item

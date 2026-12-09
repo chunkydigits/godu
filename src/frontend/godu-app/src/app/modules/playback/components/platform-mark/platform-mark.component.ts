@@ -12,4 +12,8 @@ export class PlatformMarkComponent {
   get isTikTok(): boolean {
     return this.provider === VideoProvider.TikTok || this.provider === 'tiktok';
   }
+
+  get isYouTube(): boolean {
+    return this.provider === VideoProvider.YouTube || this.provider === 'youtube';
+  }
 }

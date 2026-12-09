@@ -1037,6 +1037,12 @@ export class StepPlaybackService implements OnDestroy {
           void this.player.pause();
           return;
         }
+        // No Godu timer: the clip ending is the cue to start the next step.
+        if (selectedStep.autoAdvance || this.shouldWrapAfterLastStep()) {
+          this.setLoopArmed(false);
+          void this.next();
+          return;
+        }
         void this.enterClipHold();
         return;
       }

@@ -170,5 +170,37 @@ export const routes: Routes = [
         (m) => m.CreatorProfilePageComponent,
       ),
   },
+  {
+    path: 'y/:username/:slug',
+    data: { provider: 'youtube' },
+    loadComponent: () =>
+      import('./modules/playback/pages/viewer-page/viewer-page.component').then(
+        (m) => m.ViewerPageComponent,
+      ),
+  },
+  {
+    path: 'youtube/:username/:slug',
+    data: { provider: 'youtube' },
+    loadComponent: () =>
+      import('./modules/playback/pages/viewer-page/viewer-page.component').then(
+        (m) => m.ViewerPageComponent,
+      ),
+  },
+  {
+    path: 'y/:username',
+    data: { provider: 'youtube' },
+    loadComponent: () =>
+      import('./modules/creators/pages/creator-profile-page/creator-profile-page.component').then(
+        (m) => m.CreatorProfilePageComponent,
+      ),
+  },
+  {
+    path: 'youtube/:username',
+    data: { provider: 'youtube' },
+    loadComponent: () =>
+      import('./modules/creators/pages/creator-profile-page/creator-profile-page.component').then(
+        (m) => m.CreatorProfilePageComponent,
+      ),
+  },
   { path: '**', redirectTo: '' },
 ];

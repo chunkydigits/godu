@@ -1170,6 +1170,51 @@ describe('StepPlaybackService', () => {
     expect(service.snapshot.gapActive).toBe(false);
   });
 
+  it('starts the next step when an untimed play-once clip ends and auto-advance is on', async () => {
+    const { player, play, seek } = createMockPlayer();
+    vi.mocked(player.getCurrentTime).mockResolvedValue(6);
+    await service.attachPlayer(player);
+    await service.load(
+      createDemoItem({
+        steps: [
+          {
+            id: 's1',
+            order: 1,
+            title: 'Mix',
+            startSeconds: 0,
+            endSeconds: 5,
+            durationSeconds: null,
+            autoAdvance: true,
+            loopVideo: false,
+          },
+          {
+            id: 's2',
+            order: 2,
+            title: 'Bake',
+            startSeconds: 12,
+            endSeconds: 20,
+            durationSeconds: null,
+            autoAdvance: true,
+            loopVideo: false,
+          },
+        ],
+      }),
+    );
+    await service.start();
+    expect(service.snapshot.selectedIndex).toBe(0);
+    expect(service.snapshot.isTimedStep).toBe(false);
+    play.mockClear();
+    seek.mockClear();
+
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(service.snapshot.clipHoldActive).toBe(false);
+    expect(service.snapshot.phase).toBe('playing');
+    expect(service.snapshot.selectedStep?.id).toBe('s2');
+    expect(seek).toHaveBeenCalledWith(12);
+    expect(play).toHaveBeenCalled();
+  });
+
   it('holds an untimed play-once clip after it ends', async () => {
     const { player, pause } = createMockPlayer();
     vi.mocked(player.getCurrentTime).mockResolvedValue(6);

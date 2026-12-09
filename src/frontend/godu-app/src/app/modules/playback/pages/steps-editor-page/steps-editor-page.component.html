@@ -1,6 +1,6 @@
 <app-page-template
   [title]="isEditMode ? 'Edit Godu' : 'Create Godus'"
-  subtitle="Mark steps on a TikTok, or build a cards-only Godu with no video."
+  subtitle="Mark steps on a TikTok or YouTube video, or build a cards-only Godu with no video."
   [lockContentScroll]="true"
 >
   <div class="editor-page">
@@ -25,7 +25,35 @@
       >
         Swap layout
       </button>
+      @if (isAdmin() && editorReady()) {
+        <button mat-stroked-button type="button" (click)="exportGoduJson()">Export JSON</button>
+        <button mat-stroked-button type="button" (click)="importGoduJson()">Import JSON</button>
+      }
     </div>
+
+    @if (isAdmin() && editorReady() && (transferOpen() || transferMessage())) {
+      <div class="transfer-panel">
+        @if (transferMessage(); as message) {
+          <p class="transfer-note">{{ message }}</p>
+        }
+        @if (transferOpen()) {
+          <label class="transfer-panel__label" for="godu-transfer-json">Godu JSON</label>
+          <textarea
+            id="godu-transfer-json"
+            class="transfer-panel__json"
+            rows="8"
+            [value]="transferDraft()"
+            (input)="transferDraft.set($any($event.target).value)"
+          ></textarea>
+          <div class="transfer-panel__actions">
+            <button mat-stroked-button type="button" (click)="applyTransferDraft()">
+              Import into editor
+            </button>
+            <button mat-button type="button" (click)="transferOpen.set(false)">Close</button>
+          </div>
+        }
+      </div>
+    }
 
     @if (loadState$ | async; as loadState) {
       @if (loadState.loading) {
@@ -47,6 +75,7 @@
           >
             <div id="editor-video-preview" class="editor-shell__player">
               <app-steps-editor-preview
+                [provider]="previewProvider()"
                 [externalVideoId]="previewVideoId()"
                 [lookupPending]="videoLookupPending()"
                 [cardsOnly]="form.controls.noVideoContent.value"

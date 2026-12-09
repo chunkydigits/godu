@@ -14,7 +14,8 @@ export interface StepDefinition {
   autoAdvance: boolean;
   /**
    * Loop the clip, or play it once. Missing means loop.
-   * Timed play-once still runs the duration timer; untimed play-once holds the step copy.
+   * Timed play-once still runs the duration timer. Untimed play-once holds until Next,
+   * unless auto-advance is on, in which case the clip ending starts the next step.
    */
   loopVideo?: boolean;
   /** Gap or card copy shown while the entry counts down. */

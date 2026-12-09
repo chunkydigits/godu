@@ -19,11 +19,31 @@ export interface TikTokVideoMetadata {
   sourceUrl: string;
 }
 
+export interface YouTubeChapterMetadata {
+  title: string;
+  startSeconds: number;
+}
+
+export interface YouTubeVideoMetadata {
+  title: string;
+  description?: string | null;
+  authorName?: string | null;
+  authorHandle?: string | null;
+  channelId?: string | null;
+  thumbnailUrl?: string | null;
+  externalVideoId: string;
+  sourceUrl: string;
+  durationSeconds?: number | null;
+  embeddable?: boolean;
+  chapters?: YouTubeChapterMetadata[] | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class MyStepsApiService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiBaseUrl}/api/me/steps`;
   private readonly tikTokBaseUrl = `${environment.apiBaseUrl}/api/me/tiktok`;
+  private readonly youTubeBaseUrl = `${environment.apiBaseUrl}/api/me/youtube`;
 
   list(includeArchived = false): Observable<ApiStepsItem[]> {
     return this.http.get<ApiStepsItem[]>(this.baseUrl, {
@@ -55,6 +75,13 @@ export class MyStepsApiService {
   /** Official TikTok oEmbed metadata via Godu API proxy. */
   lookupTikTokMetadata(urlOrId: string): Observable<TikTokVideoMetadata> {
     return this.http.get<TikTokVideoMetadata>(`${this.tikTokBaseUrl}/oembed`, {
+      params: { url: urlOrId },
+    });
+  }
+
+  /** Public YouTube title, description, channel, duration, and description chapters. */
+  lookupYouTubeMetadata(urlOrId: string): Observable<YouTubeVideoMetadata> {
+    return this.http.get<YouTubeVideoMetadata>(`${this.youTubeBaseUrl}/metadata`, {
       params: { url: urlOrId },
     });
   }

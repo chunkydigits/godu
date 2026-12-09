@@ -19,7 +19,7 @@ import { VideoHostComponent } from '../video-host/video-host.component';
   styleUrl: './steps-editor-preview.component.scss',
 })
 export class StepsEditorPreviewComponent implements OnDestroy {
-  readonly provider = VideoProvider.TikTok;
+  @Input() provider: VideoProvider = VideoProvider.TikTok;
   private readonly ngZone = inject(NgZone);
 
   private readonly destroy$ = new Subject<void>();

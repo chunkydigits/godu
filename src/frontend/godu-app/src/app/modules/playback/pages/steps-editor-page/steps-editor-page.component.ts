@@ -26,6 +26,7 @@ import {
   tap,
 } from 'rxjs';
 import { environment } from '../../../../../environments/environment';
+import { CurrentUserService } from '../../../../core/auth/current-user.service';
 import { problemDetail } from '../../../../core/http-problem';
 import { AnalyticsEvent } from '../../../../core/analytics/analytics-event';
 import { AnalyticsService } from '../../../../core/analytics/analytics.service';
@@ -42,6 +43,7 @@ import {
   UpdateStepsItemRequest,
 } from '../../models/api-steps-item.model';
 import { EDITOR_SECTIONS, EditorSectionId } from '../../models/editor-sections';
+import { buildGoduTransfer, GoduTransfer, parseGoduTransfer } from '../../models/godu-transfer';
 import {
   EditorEntryValue,
   mapEditorEntryToApiStep,
@@ -75,6 +77,7 @@ import {
   normalizeTimingBeepSeconds,
 } from '../../models/timing-beep';
 import { usesVideoContent } from '../../models/video-reference.model';
+import { VideoProvider } from '../../models/video-provider.enum';
 import {
   buildTikTokSourceUrl,
   canonicalTikTokShortUrl,
@@ -83,9 +86,16 @@ import {
   parseTikTokVideo,
   suggestTitleFromTikTok,
 } from '../../models/tiktok-video-id';
+import { chaptersToSteps } from '../../models/youtube-chapters';
+import {
+  buildYouTubeSourceUrl,
+  importedYouTubeHandle,
+  parseYouTubeVideo,
+} from '../../models/youtube-video-id';
 import {
   MyStepsApiService,
   TikTokVideoMetadata,
+  YouTubeVideoMetadata,
 } from '../../services/my-steps-api.service';
 
 interface EditorSaveState {
@@ -116,6 +126,7 @@ export class StepsEditorPageComponent {
   private readonly router = inject(Router);
   private readonly myStepsApi = inject(MyStepsApiService);
   private readonly analytics = inject(AnalyticsService);
+  private readonly currentUser = inject(CurrentUserService);
 
   private readonly saveTrigger$ = new Subject<void>();
 
@@ -123,13 +134,26 @@ export class StepsEditorPageComponent {
   private lastAutoTitle = '';
   private lastAutoDescription = '';
   private lastTrackedVideoId: string | null = null;
-  /** TikTok handle that locked the creator field, without @. */
+  /** Handle that locked the creator field, without @. */
   private importedCreatorHandle: string | null = null;
+  private importedChannelId: string | null = null;
+  private importedThumbnailUrl: string | null = null;
+  private importedDurationSeconds: number | null = null;
+  /** Signature of steps last filled from YouTube chapters, so a new video can replace them. */
+  private seededSignature: string | null = null;
+  /** Public slug to keep when this Godu is saved or moved to another environment. */
+  private transferSlug: string | null = null;
 
   readonly continuousSoundtrackEnabled = environment.features.continuousSoundtrack;
   readonly creatorLocked = signal(false);
   readonly editId$ = this.route.paramMap.pipe(map((p) => p.get('id')));
   readonly isEditMode = !!this.route.snapshot.paramMap.get('id');
+  readonly isAdmin = toSignal(this.currentUser.isAdmin$, { initialValue: false });
+  /** False while an existing Godu is still loading, so export cannot copy a blank form. */
+  readonly editorReady = signal(!this.isEditMode);
+  readonly transferOpen = signal(false);
+  readonly transferDraft = signal('');
+  readonly transferMessage = signal<string | null>(null);
   readonly goduId = toSignal(this.editId$, {
     initialValue: this.route.snapshot.paramMap.get('id'),
   });
@@ -246,17 +270,33 @@ export class StepsEditorPageComponent {
   );
 
   private readonly resolvedVideoId = signal<string | null>(null);
+  private readonly resolvedProvider = signal<VideoProvider>(VideoProvider.TikTok);
   private videoLookupEpoch = 0;
   readonly videoLookupPending = signal(false);
   readonly videoDurationSeconds = signal<number | null>(null);
 
-  readonly previewVideoId = computed(() => {
+  readonly previewVideo = computed(() => {
     if (this.noVideoLock()) {
       return null;
     }
     const value = this.videoInputValue() ?? this.form.controls.videoInput.value;
-    return parseTikTokVideo(value)?.videoId ?? this.resolvedVideoId();
+    const youtube = parseYouTubeVideo(value);
+    if (youtube) {
+      return { provider: VideoProvider.YouTube, id: youtube.videoId };
+    }
+    const tiktok = parseTikTokVideo(value);
+    if (tiktok) {
+      return { provider: VideoProvider.TikTok, id: tiktok.videoId };
+    }
+    const id = this.resolvedVideoId();
+    return id ? { provider: this.resolvedProvider(), id } : null;
   });
+
+  readonly previewProvider = computed(
+    () => this.previewVideo()?.provider ?? VideoProvider.TikTok,
+  );
+
+  readonly previewVideoId = computed(() => this.previewVideo()?.id ?? null);
 
   readonly focusedEntryIndex = signal(0);
 
@@ -295,7 +335,11 @@ export class StepsEditorPageComponent {
   private readonly videoAutofill = toSignal(
     this.form.controls.videoInput.valueChanges.pipe(
       tap((value) => {
-        const canLookup = !!(parseTikTokVideo(value) || canonicalTikTokShortUrl(value));
+        const canLookup = !!(
+          parseYouTubeVideo(value) ||
+          parseTikTokVideo(value) ||
+          canonicalTikTokShortUrl(value)
+        );
         this.videoLookupEpoch += 1;
         this.videoLookupPending.set(canLookup);
         if (!canLookup) {
@@ -308,6 +352,10 @@ export class StepsEditorPageComponent {
         if (this.form.controls.noVideoContent.value) {
           this.videoLookupPending.set(false);
           return of(null);
+        }
+        const youtube = parseYouTubeVideo(value);
+        if (youtube) {
+          return this.lookupYouTube(youtube.videoId, youtube.sourceUrl, this.videoLookupEpoch);
         }
         const parsed = parseTikTokVideo(value);
         const shortUrl = canonicalTikTokShortUrl(value);
@@ -323,6 +371,7 @@ export class StepsEditorPageComponent {
           return of(null);
         }
 
+        this.resolvedProvider.set(VideoProvider.TikTok);
         if (parsed) {
           this.resolvedVideoId.set(parsed.videoId);
         } else {
@@ -372,10 +421,22 @@ export class StepsEditorPageComponent {
         }
         return this.myStepsApi.get(id).pipe(
           tap((item) => {
+            this.editorReady.set(true);
             this.lastAutoTitle = '';
             this.lastAutoDescription = '';
+            this.transferSlug = item.slug?.trim() || null;
+            const loadedVideo = item.video.sourceUrl || item.video.externalVideoId;
             this.lastTrackedVideoId =
-              parseTikTokVideo(item.video.sourceUrl || item.video.externalVideoId)?.videoId ?? null;
+              parseYouTubeVideo(loadedVideo)?.videoId ??
+              parseTikTokVideo(loadedVideo)?.videoId ??
+              null;
+            this.importedChannelId = item.video.creatorExternalAccountId ?? null;
+            this.importedThumbnailUrl = item.video.thumbnailUrl ?? null;
+            this.importedDurationSeconds = item.video.durationSeconds ?? null;
+            if ((item.video.provider || '').toLowerCase() === VideoProvider.YouTube) {
+              this.resolvedProvider.set(VideoProvider.YouTube);
+              this.resolvedVideoId.set(item.video.externalVideoId || null);
+            }
             const noGaps = (item.gapSeconds ?? 0) <= 0;
             const noVideo = !usesVideoContent(item);
             this.form.patchValue(
@@ -448,25 +509,26 @@ export class StepsEditorPageComponent {
               .sort((a, b) => a.order - b.order)
               .findIndex((step) => stepEntryKind(step) === 'card');
             this.focusedEntryIndex.set(firstCard >= 0 ? firstCard : 0);
-            const imported =
-              importedTikTokHandle(item.video.creatorUsername) ??
-              importedTikTokHandle(
-                parseTikTokVideo(item.video.sourceUrl || '')?.username,
-              );
+            const youtubeVideo = (item.video.provider || '').toLowerCase() === VideoProvider.YouTube;
+            const imported = youtubeVideo
+              ? importedYouTubeHandle(item.video.creatorUsername)
+              : (importedTikTokHandle(item.video.creatorUsername) ??
+                importedTikTokHandle(parseTikTokVideo(item.video.sourceUrl || '')?.username));
             if (imported) {
-              this.lockImportedCreator(imported);
+              this.lockImportedCreator(imported, youtubeVideo ? importedYouTubeHandle : importedTikTokHandle);
             } else {
               this.unlockImportedCreator();
             }
           }),
           map(() => ({ loading: false, error: null as string | null })),
           startWith({ loading: true, error: null as string | null }),
-          catchError((err: unknown) =>
-            of({
+          catchError((err: unknown) => {
+            this.editorReady.set(false);
+            return of({
               loading: false,
               error: problemDetail(err, 'Could not load this Godu.'),
-            }),
-          ),
+            });
+          }),
         );
       }),
     );
@@ -727,6 +789,181 @@ export class StepsEditorPageComponent {
     this.saveTrigger$.next();
   }
 
+  async exportGoduJson(): Promise<void> {
+    this.form.markAllAsTouched();
+    const request = this.buildRequest();
+    if (!request) {
+      this.revealInvalidSection();
+      this.expandInvalidEntries();
+      this.transferMessage.set('Check the title and that each step or card is complete before exporting.');
+      return;
+    }
+
+    const json = JSON.stringify(buildGoduTransfer(request), null, 2);
+    this.transferDraft.set(json);
+    try {
+      await navigator.clipboard.writeText(json);
+      this.transferOpen.set(false);
+      this.transferMessage.set('Godu JSON copied. Import it in the other environment, then save.');
+    } catch {
+      this.transferOpen.set(true);
+      this.transferMessage.set('Clipboard is blocked. Copy the JSON below.');
+    }
+  }
+
+  async importGoduJson(): Promise<void> {
+    let draft = '';
+    try {
+      draft = await navigator.clipboard.readText();
+    } catch {
+      draft = this.transferDraft();
+    }
+
+    const parsed = draft.trim() ? parseGoduTransfer(draft) : null;
+    if (parsed?.ok) {
+      this.applyGoduTransfer(parsed.transfer);
+      return;
+    }
+
+    this.transferDraft.set(draft);
+    this.transferOpen.set(true);
+    this.transferMessage.set(
+      parsed && !parsed.ok
+        ? parsed.error
+        : 'Paste the Godu JSON, then import it into the editor.',
+    );
+  }
+
+  applyTransferDraft(): void {
+    const parsed = parseGoduTransfer(this.transferDraft());
+    if (!parsed.ok) {
+      this.transferMessage.set(parsed.error);
+      return;
+    }
+    this.applyGoduTransfer(parsed.transfer);
+  }
+
+  private applyGoduTransfer(transfer: GoduTransfer): void {
+    this.lastAutoTitle = '';
+    this.lastAutoDescription = '';
+    this.seededSignature = null;
+    this.transferSlug = transfer.slug?.trim() || null;
+
+    const video = transfer.video;
+    const loadedVideo = video.sourceUrl || video.externalVideoId || '';
+    this.lastTrackedVideoId =
+      parseYouTubeVideo(loadedVideo)?.videoId ?? parseTikTokVideo(loadedVideo)?.videoId ?? null;
+    this.importedChannelId = video.creatorExternalAccountId?.trim() || null;
+    this.importedThumbnailUrl = video.thumbnailUrl?.trim() || null;
+    this.importedDurationSeconds =
+      video.durationSeconds != null && video.durationSeconds > 0 ? video.durationSeconds : null;
+    if (this.importedDurationSeconds != null) {
+      this.videoDurationSeconds.set(this.importedDurationSeconds);
+    }
+
+    const provider = video.provider.toLowerCase();
+    if (provider === VideoProvider.YouTube) {
+      this.resolvedProvider.set(VideoProvider.YouTube);
+      this.resolvedVideoId.set(video.externalVideoId || null);
+    } else if (provider === VideoProvider.TikTok) {
+      this.resolvedProvider.set(VideoProvider.TikTok);
+      this.resolvedVideoId.set(video.externalVideoId || null);
+    } else {
+      this.resolvedVideoId.set(null);
+    }
+
+    const noGaps = (transfer.gapSeconds ?? 0) <= 0;
+    const noVideo = !usesVideoContent(transfer);
+    const playGap = !!transfer.playGapPriorToStart && !noVideo;
+    const repeat = resolvedRepeatCount(transfer) > 1;
+    const timing = (transfer.timingBeepSeconds ?? 0) > 0;
+    this.form.patchValue(
+      {
+        noVideoContent: noVideo,
+        videoInput: noVideo ? '' : loadedVideo,
+        title: transfer.title,
+        description: transfer.description ?? '',
+        creatorDisplayName: transfer.creatorDisplayName ?? '',
+        continuousSoundtrack: !!transfer.continuousSoundtrack,
+        gapSeconds: transfer.gapSeconds ?? null,
+        gapMessage: transfer.gapMessage ?? '',
+        playGapPriorToStart: !!transfer.playGapPriorToStart,
+        overrideStartGap: hasStartGapOverride(transfer),
+        startGapSeconds: transfer.startGapSeconds ?? null,
+        startGapMessage: transfer.startGapMessage ?? '',
+        noGaps,
+        repeatVideo: repeat,
+        repeatCount: repeat ? resolvedRepeatCount(transfer) : REPEAT_COUNT_MIN,
+        timingBeeps: timing,
+        timingBeepSeconds: transfer.timingBeepSeconds ?? DEFAULT_TIMING_BEEP_SECONDS,
+        recommendedClipAudio: transfer.recommendedPlaybackSettings?.clipAudio ?? true,
+        recommendedVoiceCues: transfer.recommendedPlaybackSettings?.voiceCues ?? false,
+      },
+      { emitEvent: true },
+    );
+    this.applyNoGaps(noGaps);
+    this.applyNoVideoContent(noVideo);
+    this.applyPlayGapPriorToStart(playGap);
+    this.applyRepeatVideo(repeat);
+    this.applyTimingBeeps(timing);
+
+    this.steps.clear();
+    this.collapsedEntries.clear();
+    for (const step of transfer.steps) {
+      const kind = stepEntryKind(step);
+      const group =
+        kind === 'gap'
+          ? this.createGapGroup(step.order, {
+              durationSeconds: step.durationSeconds ?? DEFAULT_GAP_SECONDS,
+              message: step.message ?? '',
+            })
+          : kind === 'card'
+            ? this.createCardGroup(step.order, {
+                durationSeconds: step.durationSeconds ?? DEFAULT_CARD_SECONDS,
+                message: step.message ?? '',
+                backgroundColor: step.backgroundColor ?? DEFAULT_CARD_BACKGROUND,
+                textColor: step.textColor ?? DEFAULT_CARD_TEXT,
+                stillSeconds: step.stillSeconds ?? null,
+              })
+            : this.createStepGroup(step.order, {
+                title: step.title ?? '',
+                description: step.description ?? '',
+                startSeconds: step.startSeconds,
+                endSeconds: step.endSeconds,
+                durationSeconds: step.durationSeconds ?? null,
+                autoAdvance: step.autoAdvance,
+                loopVideo: step.loopVideo !== false,
+              });
+      this.steps.push(group);
+      this.collapsedEntries.add(group);
+    }
+    const firstCard = transfer.steps.findIndex((step) => stepEntryKind(step) === 'card');
+    this.focusedEntryIndex.set(firstCard >= 0 ? firstCard : 0);
+
+    const importedHandle =
+      provider === VideoProvider.YouTube
+        ? importedYouTubeHandle(video.creatorUsername)
+        : (importedTikTokHandle(video.creatorUsername) ??
+          importedTikTokHandle(parseTikTokVideo(loadedVideo)?.username));
+    if (importedHandle) {
+      this.lockImportedCreator(
+        importedHandle,
+        provider === VideoProvider.YouTube ? importedYouTubeHandle : importedTikTokHandle,
+      );
+    } else {
+      this.unlockImportedCreator();
+    }
+
+    this.transferOpen.set(false);
+    const editing = !!this.route.snapshot.paramMap.get('id');
+    this.transferMessage.set(
+      editing
+        ? 'Imported into this Godu. Save to replace what is stored.'
+        : 'Imported. Save to create the Godu in this environment.',
+    );
+    this.openSection.set('video');
+  }
+
   previewFrom(range: StepPreviewRange): void {
     this.preview?.playFrom(range.startSeconds, range.endSeconds, range.loop === true);
   }
@@ -768,8 +1005,11 @@ export class StepsEditorPageComponent {
    * Once TikTok supplies a handle, pin it on the form so the Godu cannot be
    * re-credited to someone else.
    */
-  private lockImportedCreator(username: string | null | undefined): void {
-    const handle = importedTikTokHandle(username);
+  private lockImportedCreator(
+    username: string | null | undefined,
+    normalise: (value: string | null | undefined) => string | null = importedTikTokHandle,
+  ): void {
+    const handle = normalise(username);
     const formatted = formatCreatorDisplayName(handle);
     if (!handle || !formatted) {
       return;
@@ -850,6 +1090,149 @@ export class StepsEditorPageComponent {
     if (Object.keys(patch).length > 0) {
       this.form.patchValue(patch, { emitEvent: false });
     }
+  }
+
+  private lookupYouTube(videoId: string, sourceUrl: string, epoch: number) {
+    this.resolvedProvider.set(VideoProvider.YouTube);
+    this.resolvedVideoId.set(videoId);
+    const isNewSubmission = videoId !== this.lastTrackedVideoId;
+    if (isNewSubmission) {
+      this.lastTrackedVideoId = videoId;
+      this.importedChannelId = null;
+      this.importedThumbnailUrl = null;
+      this.importedDurationSeconds = null;
+      this.analytics.track(AnalyticsEvent.VideoUrlSubmitted, { platform: 'youtube' });
+    }
+
+    return this.myStepsApi.lookupYouTubeMetadata(sourceUrl).pipe(
+      tap((metadata) => {
+        this.applyYouTubeAutofill(metadata);
+        if (isNewSubmission) {
+          this.analytics.track(AnalyticsEvent.VideoLoaded, { platform: 'youtube' });
+        }
+      }),
+      catchError(() => {
+        if (isNewSubmission) {
+          this.analytics.track(AnalyticsEvent.VideoLoadFailed, {
+            platform: 'youtube',
+            failureReason: 'unsupported-video',
+          });
+        }
+        return of(null);
+      }),
+      finalize(() => {
+        if (epoch === this.videoLookupEpoch) {
+          this.videoLookupPending.set(false);
+        }
+      }),
+    );
+  }
+
+  private applyYouTubeAutofill(metadata: YouTubeVideoMetadata): void {
+    this.importedChannelId = metadata.channelId?.trim() || null;
+    this.importedThumbnailUrl = metadata.thumbnailUrl?.trim() || null;
+    this.importedDurationSeconds =
+      metadata.durationSeconds != null && metadata.durationSeconds > 0
+        ? metadata.durationSeconds
+        : null;
+    if (this.importedDurationSeconds != null) {
+      this.videoDurationSeconds.set(this.importedDurationSeconds);
+    }
+
+    const title = metadata.title?.trim();
+    if (title) {
+      const currentTitle = this.form.controls.title.value.trim();
+      if (!currentTitle || currentTitle === this.lastAutoTitle) {
+        this.form.controls.title.patchValue(title, { emitEvent: false });
+        this.lastAutoTitle = title;
+      }
+    }
+
+    const description = metadata.description?.trim();
+    if (description) {
+      const currentDescription = this.form.controls.description.value.trim();
+      if (!currentDescription || currentDescription === this.lastAutoDescription) {
+        this.form.controls.description.patchValue(description, { emitEvent: false });
+        this.lastAutoDescription = description;
+      }
+    }
+
+    this.lockImportedCreator(metadata.authorHandle, importedYouTubeHandle);
+    if (metadata.externalVideoId) {
+      this.resolvedProvider.set(VideoProvider.YouTube);
+      this.resolvedVideoId.set(metadata.externalVideoId);
+      this.lastTrackedVideoId = metadata.externalVideoId;
+    }
+
+    this.seedStepsFromChapters(metadata);
+  }
+
+  private seedStepsFromChapters(metadata: YouTubeVideoMetadata): void {
+    if (metadata.durationSeconds == null || metadata.durationSeconds <= 0) {
+      return;
+    }
+    const steps = chaptersToSteps(metadata.chapters ?? [], metadata.durationSeconds);
+    if (steps.length < 2 || !this.stepsCanBeReplaced()) {
+      return;
+    }
+
+    this.steps.clear();
+    this.collapsedEntries.clear();
+    for (const [index, step] of steps.entries()) {
+      const group = this.createStepGroup(index + 1, {
+        title: step.title,
+        startSeconds: step.startSeconds,
+        endSeconds: step.endSeconds,
+        durationSeconds: step.durationSeconds,
+        autoAdvance: true,
+        loopVideo: false,
+      });
+      this.steps.push(group);
+      this.collapsedEntries.add(group);
+    }
+    this.focusedEntryIndex.set(0);
+    this.seededSignature = this.stepSignature(steps);
+    this.openSection.set('steps');
+  }
+
+  private stepsCanBeReplaced(): boolean {
+    if (this.stepsLookUntouched()) {
+      return true;
+    }
+    return this.seededSignature != null && this.seededSignature === this.currentStepSignature();
+  }
+
+  private stepsLookUntouched(): boolean {
+    const raw = this.steps.getRawValue() as EditorEntryValue[];
+    if (raw.length !== 1) {
+      return false;
+    }
+    const step = raw[0];
+    return (
+      stepEntryKind(step) === 'step' &&
+      !(step.title ?? '').trim() &&
+      Number(step.startSeconds) === 0 &&
+      Number(step.endSeconds) === DEFAULT_STEP_CLIP_SECONDS
+    );
+  }
+
+  private currentStepSignature(): string {
+    const raw = this.steps.getRawValue() as EditorEntryValue[];
+    return this.stepSignature(
+      raw.map((step) => ({
+        title: step.title ?? '',
+        startSeconds: Number(step.startSeconds),
+        endSeconds: Number(step.endSeconds),
+      })),
+    );
+  }
+
+  private stepSignature(
+    steps: { title: string; startSeconds: number; endSeconds: number }[],
+  ): string {
+    return steps
+      .map((step) => `${step.title}|${step.startSeconds}|${step.endSeconds}`)
+      .join('\n');
   }
 
   private createEntryGroup(
@@ -961,16 +1344,25 @@ export class StepsEditorPageComponent {
 
     const raw = this.form.getRawValue();
     const useVideo = !raw.noVideoContent;
+    const youtube = parseYouTubeVideo(raw.videoInput);
     const parsed = parseTikTokVideo(raw.videoInput);
-    const videoId = parsed?.videoId ?? this.resolvedVideoId();
+    const videoId = youtube?.videoId ?? parsed?.videoId ?? this.resolvedVideoId();
     if (useVideo && !videoId) {
       return null;
     }
+    const provider = youtube
+      ? VideoProvider.YouTube
+      : parsed
+        ? VideoProvider.TikTok
+        : this.resolvedProvider();
 
     const username =
-      importedTikTokHandle(this.importedCreatorHandle) ??
-      importedTikTokHandle(raw.creatorDisplayName) ??
-      importedTikTokHandle(parsed?.username);
+      provider === VideoProvider.YouTube
+        ? (importedYouTubeHandle(this.importedCreatorHandle) ??
+          importedYouTubeHandle(raw.creatorDisplayName))
+        : (importedTikTokHandle(this.importedCreatorHandle) ??
+          importedTikTokHandle(raw.creatorDisplayName) ??
+          importedTikTokHandle(parsed?.username));
     const steps = raw.steps.map((entry, index) =>
       mapEditorEntryToApiStep(entry, index, useVideo),
     );
@@ -1041,6 +1433,7 @@ export class StepsEditorPageComponent {
     return {
       title: raw.title.trim(),
       description: raw.description.trim() || null,
+      slug: this.transferSlug ?? undefined,
       creatorDisplayName: formatCreatorDisplayName(username),
       continuousSoundtrack:
         useVideo && this.continuousSoundtrackEnabled ? !!raw.continuousSoundtrack : false,
@@ -1059,13 +1452,23 @@ export class StepsEditorPageComponent {
       },
       useVideoContent: useVideo,
       video: useVideo
-        ? {
-            provider: 'tiktok',
-            externalVideoId: videoId!,
-            sourceUrl: buildTikTokSourceUrl(videoId!, username),
-            creatorUsername: username,
-            durationSeconds: null,
-          }
+        ? provider === VideoProvider.YouTube
+          ? {
+              provider: VideoProvider.YouTube,
+              externalVideoId: videoId!,
+              sourceUrl: youtube?.sourceUrl ?? buildYouTubeSourceUrl(videoId!),
+              creatorExternalAccountId: this.importedChannelId,
+              creatorUsername: username,
+              thumbnailUrl: this.importedThumbnailUrl,
+              durationSeconds: this.importedDurationSeconds,
+            }
+          : {
+              provider: VideoProvider.TikTok,
+              externalVideoId: videoId!,
+              sourceUrl: buildTikTokSourceUrl(videoId!, username),
+              creatorUsername: username,
+              durationSeconds: null,
+            }
         : {
             provider: 'none',
             externalVideoId: '',

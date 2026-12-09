@@ -21,19 +21,19 @@
         <div class="field-block">
           <mat-checkbox formControlName="noVideoContent">Don’t use video content</mat-checkbox>
           <p class="field-hint">
-            Build this Godu from cards and gaps only. A TikTok URL is not required, and you
+            Build this Godu from cards and gaps only. A video URL is not required, and you
             can publish and share it — cards have no source-video copyright check.
           </p>
         </div>
 
         @if (useVideoContent) {
           <mat-form-field appearance="outline" class="full">
-            <mat-label>TikTok video URL or ID</mat-label>
+            <mat-label>TikTok or YouTube URL</mat-label>
             <input
               matInput
               formControlName="videoInput"
               required
-              placeholder="https://www.tiktok.com/@user/video/…"
+              placeholder="https://www.youtube.com/watch?v=… or a TikTok link"
               [attr.aria-busy]="videoLookupPending"
             />
             @if (videoLookupPending) {
@@ -45,9 +45,9 @@
             }
             <mat-hint>
               @if (videoLookupPending) {
-                <span class="lookup-status" aria-live="polite">Looking up this TikTok…</span>
+                <span class="lookup-status" aria-live="polite">Looking up this video…</span>
               } @else {
-                Paste a link to autofill creator, title, and description. Mobile share links (vm.tiktok.com) work too.
+                Paste a TikTok or YouTube link. The YouTube description is copied across, and chapter timings in it become the first steps. Mobile TikTok share links work too.
               }
             </mat-hint>
           </mat-form-field>
@@ -74,7 +74,7 @@
           />
           @if (creatorLocked) {
             <mat-icon matSuffix>lock</mat-icon>
-            <mat-hint>Imported from TikTok so the original creator stays credited.</mat-hint>
+            <mat-hint>Imported from the video so the original creator stays credited.</mat-hint>
           }
         </mat-form-field>
 
@@ -376,7 +376,7 @@
                     <div class="field-block">
                       <mat-checkbox formControlName="useStill">Use a still from the video</mat-checkbox>
                       <p class="field-hint">
-                        Freeze the TikTok at a timestamp instead of filling the screen with colour.
+                        Freeze the video at a timestamp instead of filling the screen with colour.
                       </p>
                     </div>
                   }
@@ -453,10 +453,17 @@
                     formControlName="durationSeconds"
                     label="Duration"
                     [allowEmpty]="true"
-                    hint="Leave blank for an untimed step that waits for Next."
+                    hint="Leave blank to hide the Godu timer. Auto-advance then starts the next step when the clip ends."
                   />
 
                   <mat-checkbox formControlName="autoAdvance">Auto-advance</mat-checkbox>
+                  <p class="field-hint">
+                    @if (isUntimed(i)) {
+                      Starts the next step when this clip finishes. Leave this off to wait for Next.
+                    } @else {
+                      Starts the next step when the timer ends.
+                    }
+                  </p>
 
                   <div class="field-block">
                     <span class="field-label">Video</span>
@@ -466,8 +473,13 @@
                     </mat-radio-group>
                     <p class="field-hint">
                       @if (isUntimed(i)) {
-                        Loop repeats the clip. Play once shows the step name and description over
-                        the video until Next.
+                        @if (isAutoAdvance(i)) {
+                          Loop repeats the clip. Play once starts the next step when the clip
+                          finishes.
+                        } @else {
+                          Loop repeats the clip. Play once shows the step name and description over
+                          the video until Next.
+                        }
                       } @else {
                         Loop repeats the clip until the duration ends. Play once plays the clip
                         once; the timer still runs for the set.

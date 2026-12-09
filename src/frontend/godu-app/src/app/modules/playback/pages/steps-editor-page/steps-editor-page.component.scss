@@ -36,6 +36,35 @@
   margin-left: auto;
 }
 
+.transfer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0 1.25rem 0.75rem;
+}
+
+.transfer-note {
+  margin: 0;
+}
+
+.transfer-panel__label {
+  font-size: 0.85rem;
+}
+
+.transfer-panel__json {
+  width: 100%;
+  min-height: 8rem;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+}
+
+.transfer-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .status-row,
 .error {
   flex: 0 0 auto;

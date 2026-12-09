@@ -25,7 +25,7 @@
   } @else if (lookupPending) {
     <div class="preview__empty" aria-busy="true">
       <mat-spinner diameter="36" />
-      <p aria-live="polite">Looking up this TikTok…</p>
+      <p aria-live="polite">Looking up this video…</p>
     </div>
   } @else if (cardPreview; as preview) {
     <div class="preview__stage">
@@ -57,7 +57,7 @@
         <p>Add or select a card to preview how it will look on screen.</p>
       } @else {
         <mat-icon>smart_display</mat-icon>
-        <p>Paste a TikTok URL to preview the video while you set timestamps.</p>
+        <p>Paste a TikTok or YouTube URL to preview the video while you set timestamps.</p>
       }
     </div>
   }

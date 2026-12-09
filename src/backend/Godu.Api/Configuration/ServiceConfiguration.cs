@@ -7,6 +7,7 @@ using Godu.Service.PlatformAccounts;
 using Godu.Service.SavedGodus;
 using Godu.Service.StepsItems;
 using Godu.Service.TikTok;
+using Godu.Service.YouTube;
 using Godu.Model.Configuration;
 
 namespace Godu.Api.Configuration;
@@ -47,6 +48,12 @@ public static class ServiceConfiguration
         {
             client.BaseAddress = new Uri("https://www.tiktok.com/");
             client.Timeout = TimeSpan.FromSeconds(10);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Godu/1.0 (+https://godu.it)");
+        });
+        services.AddHttpClient<IYouTubeMetadataService, YouTubeMetadataService>(client =>
+        {
+            client.BaseAddress = new Uri("https://www.youtube.com/");
+            client.Timeout = TimeSpan.FromSeconds(15);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Godu/1.0 (+https://godu.it)");
         });
         return services;

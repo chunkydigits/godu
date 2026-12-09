@@ -16,6 +16,7 @@ import {
 import { VideoProvider } from '../../models/video-provider.enum';
 import { ControllableVideoPlayer } from '../../models/video-player.interface';
 import { TikTokVideoPlayer } from '../../video/providers/tiktok/tiktok-video-player';
+import { YouTubeVideoPlayer } from '../../video/providers/youtube/youtube-video-player';
 
 @Component({
   selector: 'app-video-host',
@@ -61,15 +62,14 @@ export class VideoHostComponent implements AfterViewInit, OnChanges, OnDestroy {
       return;
     }
 
-    if (this.provider !== VideoProvider.TikTok) {
+    const host = this.mountRef.nativeElement;
+    if (this.provider === VideoProvider.YouTube) {
+      this.player = new YouTubeVideoPlayer(host, this.externalVideoId, this.ngZone);
+    } else if (this.provider === VideoProvider.TikTok) {
+      this.player = new TikTokVideoPlayer(host, this.externalVideoId, this.ngZone);
+    } else {
       throw new Error(`Video provider not implemented: ${this.provider}`);
     }
-
-    this.player = new TikTokVideoPlayer(
-      this.mountRef.nativeElement,
-      this.externalVideoId,
-      this.ngZone,
-    );
     this.playerReady.emit(this.player);
   }
 
