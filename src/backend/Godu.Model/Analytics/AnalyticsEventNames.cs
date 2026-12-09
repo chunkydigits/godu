@@ -29,6 +29,8 @@ public static class AnalyticsEventNames
     public const string Logout = "logout";
     public const string TikTokAccountConnected = "tiktok_account_connected";
     public const string TikTokAccountVerified = "tiktok_account_verified";
+    public const string YouTubeAccountConnected = "youtube_account_connected";
+    public const string YouTubeAccountVerified = "youtube_account_verified";
     public const string FirstCreatorGoduPublished = "first_creator_godu_published";
     public const string CreatorTrialStarted = "creator_trial_started";
     public const string TrialExpired = "trial_expired";
@@ -64,6 +66,8 @@ public static class AnalyticsEventNames
         Logout,
         TikTokAccountConnected,
         TikTokAccountVerified,
+        YouTubeAccountConnected,
+        YouTubeAccountVerified,
         FirstCreatorGoduPublished,
         CreatorTrialStarted,
         TrialExpired,

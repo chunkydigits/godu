@@ -6,6 +6,9 @@
     @if (notice.linked === 'tiktok') {
       <p class="banner notice">TikTok account connected and verified.</p>
     }
+    @if (notice.linked === 'youtube') {
+      <p class="banner notice">YouTube channel connected and verified.</p>
+    }
     @if (notice.error) {
       <p class="banner error">{{ notice.error }}</p>
     }
@@ -26,7 +29,7 @@
   <section class="panel">
     <h2>Sign in</h2>
     <p class="panel__copy">
-      You sign in to Godu with Auth0. Linking TikTok does not change how you log in.
+      You sign in to Godu with Auth0. Linking TikTok or YouTube does not change how you log in.
     </p>
     @if (user$ | async; as user) {
       <dl class="identity">
@@ -174,12 +177,12 @@
   <section class="panel">
     <h2>Creator accounts</h2>
     <p class="panel__copy">
-      Connect TikTok to prove you own that account. You will need a verified link before
-      publishing public Godus. Use a regular browser tab with an address bar — TikTok’s
-      email/phone verification on this page often fails with “Session expired.” If you rename
-      on TikTok, use Refresh handle so Godu URLs follow the new @name. Old links still reach
-      your Godus. Import Godus adds public Godus for this account — including matching demos —
-      to Saved.
+      Connect TikTok or YouTube to prove you own that account. A verified link is required
+      before publishing a public Godu from that platform. Use a regular browser tab with an
+      address bar — TikTok’s email/phone verification on this page often fails with “Session
+      expired.” If you rename, use Refresh handle so Godu URLs follow the new @name. Old links
+      still reach your Godus. Import Godus is for TikTok and adds public Godus for that
+      account — including matching demos — to Saved.
     </p>
 
     @if (view$ | async; as view) {
@@ -201,23 +204,43 @@
         <p class="error">{{ importError }}</p>
       }
 
-      @if (!view.loading && !hasVerifiedTikTok(view.accounts)) {
+      @if (!view.loading && (!hasVerifiedTikTok(view.accounts) || !hasVerifiedYouTube(view.accounts))) {
         <div class="action-bar">
           @if (tikTokConnectBlockReason) {
             <p class="error">{{ tikTokConnectBlockReason }}</p>
-          } @else if (view.tikTokConnectUrl) {
-            <a
-              mat-flat-button
-              color="primary"
-              [href]="view.tikTokConnectUrl"
-              [attr.aria-disabled]="view.refreshing ? true : null"
-            >
-              Connect TikTok
-            </a>
           } @else {
-            <button mat-flat-button color="primary" type="button" disabled>
-              Connect TikTok
-            </button>
+            @if (!hasVerifiedTikTok(view.accounts)) {
+              @if (view.tikTokConnectUrl) {
+                <a
+                  mat-flat-button
+                  color="primary"
+                  [href]="view.tikTokConnectUrl"
+                  [attr.aria-disabled]="view.refreshing ? true : null"
+                >
+                  Connect TikTok
+                </a>
+              } @else {
+                <button mat-flat-button color="primary" type="button" disabled>
+                  Connect TikTok
+                </button>
+              }
+            }
+            @if (!hasVerifiedYouTube(view.accounts)) {
+              @if (view.youTubeConnectUrl) {
+                <a
+                  mat-flat-button
+                  color="primary"
+                  [href]="view.youTubeConnectUrl"
+                  [attr.aria-disabled]="view.refreshing ? true : null"
+                >
+                  Connect YouTube
+                </a>
+              } @else {
+                <button mat-flat-button color="primary" type="button" disabled>
+                  Connect YouTube
+                </button>
+              }
+            }
           }
         </div>
       }
@@ -231,7 +254,7 @@
               <div class="account__body">
                 <h3>@{{ account.username }}</h3>
                 <p>
-                  TikTok
+                  {{ providerLabel(account.provider) }}
                   @if (account.isVerified) {
                     · Verified
                   }
@@ -253,14 +276,16 @@
                   >
                     Refresh handle
                   </button>
-                  <button
-                    mat-stroked-button
-                    type="button"
-                    [disabled]="view.connecting || view.refreshing || importingId !== null"
-                    (click)="importGodus(account)"
-                  >
-                    {{ importingId === account.id ? 'Importing…' : 'Import Godus' }}
-                  </button>
+                  @if (account.provider.trim().toLowerCase() === 'tiktok') {
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      [disabled]="view.connecting || view.refreshing || importingId !== null"
+                      (click)="importGodus(account)"
+                    >
+                      {{ importingId === account.id ? 'Importing…' : 'Import Godus' }}
+                    </button>
+                  }
                 }
                 <button
                   mat-button

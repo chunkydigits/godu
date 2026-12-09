@@ -8,6 +8,7 @@ using Godu.Service.Analytics;
 using Godu.Service.Identity;
 using Godu.Service.Mapping;
 using Godu.Service.TikTok;
+using Godu.Service.YouTube;
 using Godu.Utility;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -20,11 +21,14 @@ public sealed class LinkedPlatformAccountService : ILinkedPlatformAccountService
     private readonly IStepsItemRepository _steps;
     private readonly ICurrentUser _currentUser;
     private readonly ITikTokOAuthClient _tikTokOAuth;
+    private readonly IYouTubeOAuthClient _youTubeOAuth;
     private readonly IPlatformOAuthStateStore _oauthState;
     private readonly IPlatformTokenProtector _tokenProtector;
     private readonly ITikTokAccessTokenResolver _accessTokens;
+    private readonly IYouTubeAccessTokenResolver _youTubeTokens;
     private readonly IAnalyticsRecorder _analytics;
     private readonly TikTokOptions _tikTok;
+    private readonly YouTubeOptions _youTube;
     private readonly ILogger<LinkedPlatformAccountService> _logger;
 
     public LinkedPlatformAccountService(
@@ -37,17 +41,23 @@ public sealed class LinkedPlatformAccountService : ILinkedPlatformAccountService
         ITikTokAccessTokenResolver accessTokens,
         IAnalyticsRecorder analytics,
         IOptions<TikTokOptions> tikTokOptions,
+        IYouTubeOAuthClient youTubeOAuth,
+        IYouTubeAccessTokenResolver youTubeTokens,
+        IOptions<YouTubeOptions> youTubeOptions,
         ILogger<LinkedPlatformAccountService> logger)
     {
         _repository = repository;
         _steps = steps;
         _currentUser = currentUser;
         _tikTokOAuth = tikTokOAuth;
+        _youTubeOAuth = youTubeOAuth;
         _oauthState = oauthState;
         _tokenProtector = tokenProtector;
         _accessTokens = accessTokens;
+        _youTubeTokens = youTubeTokens;
         _analytics = analytics;
         _tikTok = tikTokOptions.Value;
+        _youTube = youTubeOptions.Value;
         _logger = logger;
     }
 
@@ -67,19 +77,28 @@ public sealed class LinkedPlatformAccountService : ILinkedPlatformAccountService
         CancellationToken cancellationToken = default)
     {
         var userId = RequireUserId();
-        if (!ProviderUtilities.TryCanonicalise(provider, out var canonical) || canonical != "tiktok")
+        if (!ProviderUtilities.TryCanonicalise(provider, out var canonical)
+            || (canonical != "tiktok" && canonical != "youtube"))
         {
-            throw new ArgumentException("Only TikTok account linking is available.");
+            throw new ArgumentException("Only TikTok and YouTube account linking are available.");
         }
 
-        if (!_tikTok.IsConfigured)
+        if (canonical == "youtube")
+        {
+            if (!_youTube.IsConfigured)
+            {
+                throw new InvalidOperationException(
+                    "YouTube connect is not configured. Set YouTube:ClientId and YouTube:ClientSecret.");
+            }
+        }
+        else if (!_tikTok.IsConfigured)
         {
             throw new InvalidOperationException(
                 "TikTok Login Kit is not configured. Set TikTok:ClientKey and TikTok:ClientSecret.");
         }
 
         var state = _oauthState.Create(userId, SafeReturnPath(returnPath));
-        var url = BuildAuthorizeUrl(state);
+        var url = canonical == "youtube" ? BuildYouTubeAuthorizeUrl(state) : BuildAuthorizeUrl(state);
         return Task.FromResult(new PlatformConnectStartResponse
         {
             Provider = canonical,
@@ -101,9 +120,16 @@ public sealed class LinkedPlatformAccountService : ILinkedPlatformAccountService
             !string.IsNullOrWhiteSpace(state),
             string.IsNullOrWhiteSpace(error) ? null : error);
 
-        if (!ProviderUtilities.TryCanonicalise(provider, out var canonical) || canonical != "tiktok")
+        if (!ProviderUtilities.TryCanonicalise(provider, out var canonical)
+            || (canonical != "tiktok" && canonical != "youtube"))
         {
             return FrontendReturn("error=invalid");
+        }
+
+        if (canonical == "youtube")
+        {
+            return await CompleteYouTubeConnectAsync(code, state, error, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         if (!string.IsNullOrWhiteSpace(error))
@@ -202,12 +228,19 @@ public sealed class LinkedPlatformAccountService : ILinkedPlatformAccountService
         {
             try
             {
-                var accessToken = _tokenProtector.Unprotect(existing.EncryptedAccessToken);
-                await _tikTokOAuth.RevokeAsync(accessToken, cancellationToken).ConfigureAwait(false);
+                if (string.Equals(existing.Provider, "youtube", StringComparison.OrdinalIgnoreCase))
+                {
+                    await RevokeYouTubeIfLastAsync(existing, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    var accessToken = _tokenProtector.Unprotect(existing.EncryptedAccessToken);
+                    await _tikTokOAuth.RevokeAsync(accessToken, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "TikTok token revoke failed for {Id}; disconnecting anyway.", id);
+                _logger.LogWarning(ex, "Platform token revoke failed for {Id}; disconnecting anyway.", id);
             }
         }
 
@@ -219,8 +252,9 @@ public sealed class LinkedPlatformAccountService : ILinkedPlatformAccountService
     {
         var userId = RequireUserId();
         var accounts = await _repository.ListByUserAsync(userId, cancellationToken).ConfigureAwait(false);
-        var account = accounts.FirstOrDefault(item => item.IsVerified)
-            ?? throw new InvalidOperationException("Connect a verified creator account first.");
+        var account = accounts.FirstOrDefault(item =>
+                item.IsVerified && string.Equals(item.Provider, "tiktok", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("Connect a verified TikTok account first.");
 
         var profile = await FetchLiveUserInfoAsync(account, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(profile.Username))
@@ -247,6 +281,11 @@ public sealed class LinkedPlatformAccountService : ILinkedPlatformAccountService
         if (!account.IsVerified)
         {
             throw new InvalidOperationException("Connect a verified creator account first.");
+        }
+
+        if (string.Equals(account.Provider, "youtube", StringComparison.OrdinalIgnoreCase))
+        {
+            return await RefreshYouTubeHandleAsync(account, cancellationToken).ConfigureAwait(false);
         }
 
         var profile = await FetchLiveUserInfoAsync(account, cancellationToken).ConfigureAwait(false);
@@ -447,6 +486,289 @@ public sealed class LinkedPlatformAccountService : ILinkedPlatformAccountService
         };
     }
 
+    private async Task<string> CompleteYouTubeConnectAsync(
+        string? code,
+        string? state,
+        string? error,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            return YouTubeReturn("error=denied&platform=youtube");
+        }
+
+        if (string.IsNullOrWhiteSpace(code)
+            || string.IsNullOrWhiteSpace(state)
+            || !_oauthState.TryConsume(state, out var userId, out var returnPath))
+        {
+            return YouTubeReturn("error=invalid&platform=youtube");
+        }
+
+        var stage = "token_exchange";
+        try
+        {
+            var tokens = await _youTubeOAuth
+                .ExchangeCodeAsync(code, _youTube.RedirectUri, cancellationToken)
+                .ConfigureAwait(false);
+            stage = "channels";
+            var channels = await _youTubeOAuth
+                .ListMyChannelsAsync(tokens.AccessToken, cancellationToken)
+                .ConfigureAwait(false);
+            if (channels.Count == 0)
+            {
+                return YouTubeReturn("error=channel&platform=youtube");
+            }
+
+            stage = "account_persistence";
+            await UpsertVerifiedYouTubeAsync(userId, channels, tokens, cancellationToken)
+                .ConfigureAwait(false);
+            return YouTubeReturn("linked=youtube", returnPath);
+        }
+        catch (PlatformAccountAlreadyLinkedException)
+        {
+            return YouTubeReturn("error=conflict&platform=youtube");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "YouTube platform connect failed for user {UserId} during stage {Stage}.",
+                userId,
+                stage);
+            var errorCode = stage switch
+            {
+                "token_exchange" => "token",
+                "channels" => "profile",
+                _ => "failed",
+            };
+            return YouTubeReturn($"error={errorCode}&platform=youtube");
+        }
+    }
+
+    private async Task UpsertVerifiedYouTubeAsync(
+        string userId,
+        IReadOnlyList<YouTubeChannelProfile> channels,
+        YouTubeTokenResult tokens,
+        CancellationToken cancellationToken)
+    {
+        foreach (var channel in channels)
+        {
+            var existing = await _repository
+                .GetByProviderAndExternalIdAsync("youtube", channel.ChannelId, cancellationToken)
+                .ConfigureAwait(false);
+            if (existing is not null && !string.Equals(existing.UserId, userId, StringComparison.Ordinal))
+            {
+                throw new PlatformAccountAlreadyLinkedException();
+            }
+        }
+
+        var createdAny = false;
+        var verifiedAny = false;
+        foreach (var channel in channels)
+        {
+            var existing = await _repository
+                .GetByProviderAndExternalIdAsync("youtube", channel.ChannelId, cancellationToken)
+                .ConfigureAwait(false);
+            if (existing is null)
+            {
+                createdAny = true;
+            }
+            else if (existing.VerifiedUtc is null)
+            {
+                verifiedAny = true;
+            }
+
+            await UpsertOneYouTubeChannelAsync(userId, channel, tokens, existing, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (createdAny)
+        {
+            await RecordPlatformAsync(userId, AnalyticsEventNames.YouTubeAccountConnected, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (createdAny || verifiedAny)
+        {
+            await RecordPlatformAsync(userId, AnalyticsEventNames.YouTubeAccountVerified, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private async Task UpsertOneYouTubeChannelAsync(
+        string userId,
+        YouTubeChannelProfile channel,
+        YouTubeTokenResult tokens,
+        LinkedPlatformAccountDocument? existing,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        var encryptedAccess = _tokenProtector.Protect(tokens.AccessToken);
+        var encryptedRefresh = string.IsNullOrWhiteSpace(tokens.RefreshToken)
+            ? null
+            : _tokenProtector.Protect(tokens.RefreshToken);
+        var handle = channel.Handle.Trim().TrimStart('@').ToLowerInvariant();
+
+        if (existing is null)
+        {
+            var created = new LinkedPlatformAccountDocument
+            {
+                Id = IdGenerator.NewPlatformAccountId(),
+                UserId = userId,
+                Provider = "youtube",
+                ExternalAccountId = channel.ChannelId,
+                Username = handle,
+                DisplayName = channel.Title,
+                ProfileUrl = YouTubeProfileUrl(handle, channel.ChannelId),
+                AvatarUrl = channel.ThumbnailUrl,
+                Bio = channel.Description,
+                UsernameAliases = [],
+                IsVerified = true,
+                VerifiedUtc = now,
+                CreatedUtc = now,
+                UpdatedUtc = now,
+                EncryptedAccessToken = encryptedAccess,
+                EncryptedRefreshToken = encryptedRefresh,
+                AccessTokenExpiresUtc = ExpiresAt(now, tokens.ExpiresInSeconds),
+                Scope = tokens.Scope,
+            };
+            await _repository.CreateAsync(created, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var previousUsername = existing.Username;
+        if (!string.Equals(existing.Username, handle, StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(existing.Username)
+            && !existing.UsernameAliases.Contains(existing.Username, StringComparer.OrdinalIgnoreCase))
+        {
+            existing.UsernameAliases.Add(existing.Username);
+        }
+
+        existing.Username = handle;
+        existing.DisplayName = channel.Title;
+        existing.ProfileUrl = YouTubeProfileUrl(handle, channel.ChannelId);
+        existing.AvatarUrl = channel.ThumbnailUrl;
+        existing.Bio = channel.Description;
+        existing.IsVerified = true;
+        existing.VerifiedUtc ??= now;
+        existing.UpdatedUtc = now;
+        existing.EncryptedAccessToken = encryptedAccess;
+        existing.EncryptedRefreshToken = encryptedRefresh;
+        existing.AccessTokenExpiresUtc = ExpiresAt(now, tokens.ExpiresInSeconds);
+        existing.Scope = tokens.Scope;
+        await PersistProfileChangeAsync(existing, previousUsername, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<RefreshHandleResponse> RefreshYouTubeHandleAsync(
+        LinkedPlatformAccountDocument account,
+        CancellationToken cancellationToken)
+    {
+        var accessToken = await _youTubeTokens
+            .ResolveAccessTokenAsync(account, cancellationToken)
+            .ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            throw new InvalidOperationException("Could not reach YouTube. Reconnect the channel and try again.");
+        }
+
+        IReadOnlyList<YouTubeChannelProfile> channels;
+        try
+        {
+            channels = await _youTubeOAuth.ListMyChannelsAsync(accessToken, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "YouTube channel refresh failed for {AccountId}; trying a token refresh.", account.Id);
+            var refreshed = await _youTubeTokens.TryRefreshAsync(account, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(refreshed))
+            {
+                throw new InvalidOperationException("Could not reach YouTube. Reconnect the channel and try again.");
+            }
+
+            channels = await _youTubeOAuth.ListMyChannelsAsync(refreshed, cancellationToken).ConfigureAwait(false);
+        }
+
+        var channel = channels.FirstOrDefault(item =>
+            string.Equals(item.ChannelId, account.ExternalAccountId, StringComparison.Ordinal));
+        if (channel is null || string.IsNullOrWhiteSpace(channel.Handle))
+        {
+            throw new InvalidOperationException(
+                "YouTube did not return this channel. Reconnect the account and try again.");
+        }
+
+        var previousUsername = account.Username;
+        var handle = channel.Handle.Trim().TrimStart('@').ToLowerInvariant();
+        if (!string.Equals(account.Username, handle, StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(account.Username)
+            && !account.UsernameAliases.Contains(account.Username, StringComparer.OrdinalIgnoreCase))
+        {
+            account.UsernameAliases.Add(account.Username);
+        }
+
+        account.Username = handle;
+        account.DisplayName = channel.Title;
+        account.ProfileUrl = YouTubeProfileUrl(handle, channel.ChannelId);
+        account.AvatarUrl = channel.ThumbnailUrl;
+        account.Bio = channel.Description;
+        account.UpdatedUtc = DateTime.UtcNow;
+        return await PersistProfileChangeAsync(account, previousUsername, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RevokeYouTubeIfLastAsync(
+        LinkedPlatformAccountDocument existing,
+        CancellationToken cancellationToken)
+    {
+        var accounts = await _repository.ListByUserAsync(existing.UserId, cancellationToken).ConfigureAwait(false);
+        var others = accounts.Any(account =>
+            !string.Equals(account.Id, existing.Id, StringComparison.Ordinal)
+            && string.Equals(account.Provider, "youtube", StringComparison.OrdinalIgnoreCase));
+        if (others)
+        {
+            return;
+        }
+
+        var accessToken = _tokenProtector.Unprotect(existing.EncryptedAccessToken!);
+        await _youTubeOAuth.RevokeAsync(accessToken, cancellationToken).ConfigureAwait(false);
+    }
+
+    private string BuildYouTubeAuthorizeUrl(string state)
+    {
+        return string.Concat(
+            "https://accounts.google.com/o/oauth2/v2/auth",
+            "?client_id=",
+            Uri.EscapeDataString(_youTube.ClientId),
+            "&redirect_uri=",
+            Uri.EscapeDataString(_youTube.RedirectUri),
+            "&response_type=code",
+            "&scope=",
+            Uri.EscapeDataString(_youTube.Scopes),
+            "&access_type=offline",
+            "&prompt=consent",
+            "&include_granted_scopes=true",
+            "&state=",
+            Uri.EscapeDataString(state));
+    }
+
+    private string YouTubeReturn(string query, string? returnPath = null) =>
+        FrontendReturn(query, returnPath, _youTube.FrontendReturnUrl);
+
+    private Task RecordPlatformAsync(
+        string userId,
+        string eventName,
+        CancellationToken cancellationToken) =>
+        _analytics.RecordForUserAsync(userId, eventName, platform: "youtube", cancellationToken: cancellationToken);
+
+    private static string YouTubeProfileUrl(string handle, string channelId)
+    {
+        if (!string.IsNullOrWhiteSpace(handle)
+            && !string.Equals(handle, channelId, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"https://www.youtube.com/@{handle}";
+        }
+
+        return $"https://www.youtube.com/channel/{channelId}";
+    }
+
     private string BuildAuthorizeUrl(string state)
     {
         return string.Concat(
@@ -462,18 +784,21 @@ public sealed class LinkedPlatformAccountService : ILinkedPlatformAccountService
             Uri.EscapeDataString(state));
     }
 
-    private string FrontendReturn(string query, string? returnPath = null)
+    private string FrontendReturn(string query, string? returnPath = null, string? frontendReturnUrl = null)
     {
+        var configuredReturn = string.IsNullOrWhiteSpace(frontendReturnUrl)
+            ? _tikTok.FrontendReturnUrl
+            : frontendReturnUrl;
         if (!string.IsNullOrWhiteSpace(returnPath))
         {
             var returnSeparator = returnPath.Contains('?') ? '&' : '?';
-            var configuredFrontend = _tikTok.FrontendReturnUrl.TrimEnd('/');
+            var configuredFrontend = configuredReturn.TrimEnd('/');
             var origin = Uri.TryCreate(configuredFrontend, UriKind.Absolute, out var uri)
                 ? uri.GetLeftPart(UriPartial.Authority)
                 : string.Empty;
             return $"{origin}{returnPath}{returnSeparator}{query}";
         }
-        var baseUrl = _tikTok.FrontendReturnUrl.TrimEnd('/');
+        var baseUrl = configuredReturn.TrimEnd('/');
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
             return $"/settings?{query}";

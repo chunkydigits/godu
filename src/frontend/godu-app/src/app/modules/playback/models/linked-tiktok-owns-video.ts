@@ -2,6 +2,7 @@ import { LinkedPlatformAccount } from '../../settings/models/linked-platform-acc
 import { importedTikTokHandle, parseTikTokVideo } from './tiktok-video-id';
 
 export interface VideoCreatorIdentity {
+  provider?: string | null;
   creatorExternalAccountId?: string | null;
   creatorUsername?: string | null;
   sourceUrl?: string | null;
@@ -47,4 +48,41 @@ export function linkedTikTokOwnsVideo(
   }
 
   return verified.some((account) => accountHandles(account).includes(handle));
+}
+
+/** True when a verified linked YouTube channel is the channel the video belongs to. */
+export function linkedYouTubeOwnsVideo(
+  video: VideoCreatorIdentity,
+  accounts: readonly LinkedPlatformAccount[],
+): boolean {
+  const verified = accounts.filter(
+    (account) => account.provider.toLowerCase() === 'youtube' && account.isVerified,
+  );
+  if (verified.length === 0) {
+    return false;
+  }
+
+  const channelId = video.creatorExternalAccountId?.trim();
+  if (channelId) {
+    return verified.some((account) => account.externalAccountId === channelId);
+  }
+
+  const handle = normaliseHandle(video.creatorUsername);
+  if (!handle) {
+    return false;
+  }
+
+  return verified.some((account) => accountHandles(account).includes(handle));
+}
+
+/** Ownership check for the video's provider. Cards and unknown providers stay on TikTok. */
+export function linkedAccountOwnsVideo(
+  video: VideoCreatorIdentity,
+  accounts: readonly LinkedPlatformAccount[],
+): boolean {
+  if ((video.provider ?? '').trim().toLowerCase() === 'youtube') {
+    return linkedYouTubeOwnsVideo(video, accounts);
+  }
+
+  return linkedTikTokOwnsVideo(video, accounts);
 }

@@ -8,6 +8,7 @@ using Godu.Service.Analytics;
 using Godu.Service.Identity;
 using Godu.Service.PlatformAccounts;
 using Godu.Service.TikTok;
+using Godu.Service.YouTube;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -20,6 +21,8 @@ public sealed class LinkedPlatformAccountServiceTests
     private readonly Mock<IStepsItemRepository> _steps = new();
     private readonly CurrentUser _currentUser = new();
     private readonly Mock<ITikTokOAuthClient> _tikTok = new();
+    private readonly Mock<IYouTubeOAuthClient> _youTube = new();
+    private readonly Mock<IYouTubeAccessTokenResolver> _youTubeTokens = new();
     private readonly InMemoryPlatformOAuthStateStore _stateStore = new();
     private readonly PassThroughProtector _protector = new();
     private readonly Mock<IAnalyticsRecorder> _analytics = new();
@@ -64,6 +67,9 @@ public sealed class LinkedPlatformAccountServiceTests
             TokenResolver(),
             _analytics.Object,
             options,
+            _youTube.Object,
+            _youTubeTokens.Object,
+            YouTubeOptions(),
             NullLogger<LinkedPlatformAccountService>.Instance);
     }
 
@@ -80,10 +86,10 @@ public sealed class LinkedPlatformAccountServiceTests
     {
         Authenticate("usr_owner");
 
-        var act = async () => await _sut.StartConnectAsync("youtube");
+        var act = async () => await _sut.StartConnectAsync("vimeo");
 
         await act.Should().ThrowAsync<ArgumentException>()
-            .WithMessage("*TikTok*");
+            .WithMessage("*TikTok and YouTube*");
     }
 
     [Fact]
@@ -113,6 +119,81 @@ public sealed class LinkedPlatformAccountServiceTests
         result.AuthorizationUrl.Should().Contain(Uri.EscapeDataString(
             "https://localhost:7166/api/me/platform-accounts/tiktok/callback"));
         result.AuthorizationUrl.Should().Contain("state=");
+    }
+
+    [Fact]
+    public async Task StartConnectAsync_WhenYouTube_ThenReturnsGoogleAuthorizeUrl()
+    {
+        Authenticate("usr_owner");
+
+        var result = await _sut.StartConnectAsync("youtube");
+
+        result.Provider.Should().Be("youtube");
+        result.AuthorizationUrl.Should().StartWith("https://accounts.google.com/o/oauth2/v2/auth?");
+        result.AuthorizationUrl.Should().Contain("client_id=yt-client");
+        result.AuthorizationUrl.Should().Contain("access_type=offline");
+        result.AuthorizationUrl.Should().Contain(Uri.EscapeDataString("https://www.googleapis.com/auth/youtube.readonly"));
+        result.AuthorizationUrl.Should().Contain(Uri.EscapeDataString("https://dev.godu.it/youtube/callback"));
+    }
+
+    [Fact]
+    public async Task CompleteConnectFromCallbackAsync_WhenYouTubeSucceeds_ThenCreatesVerifiedChannel()
+    {
+        Authenticate("usr_owner");
+        var started = await _sut.StartConnectAsync("youtube");
+        var state = ExtractState(started.AuthorizationUrl);
+        _youTube
+            .Setup(c => c.ExchangeCodeAsync("auth-code", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new YouTubeTokenResult
+            {
+                AccessToken = "yt-access",
+                RefreshToken = "yt-refresh",
+                ExpiresInSeconds = 3600,
+                Scope = "https://www.googleapis.com/auth/youtube.readonly",
+            });
+        _youTube
+            .Setup(c => c.ListMyChannelsAsync("yt-access", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new YouTubeChannelProfile
+                {
+                    ChannelId = "UCbaker",
+                    Handle = "baker",
+                    Title = "Baker",
+                    Description = "Loaves",
+                    ThumbnailUrl = "https://example.com/yt.png",
+                },
+            ]);
+        LinkedPlatformAccountDocument? saved = null;
+        _repository
+            .Setup(r => r.GetByProviderAndExternalIdAsync("youtube", "UCbaker", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((LinkedPlatformAccountDocument?)null);
+        _repository
+            .Setup(r => r.CreateAsync(It.IsAny<LinkedPlatformAccountDocument>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((LinkedPlatformAccountDocument doc, CancellationToken _) =>
+            {
+                saved = doc;
+                return doc;
+            });
+
+        var url = await _sut.CompleteConnectFromCallbackAsync("youtube", "auth-code", state, null);
+
+        url.Should().Be("http://localhost:4200/settings?linked=youtube");
+        saved.Should().NotBeNull();
+        saved!.Provider.Should().Be("youtube");
+        saved.ExternalAccountId.Should().Be("UCbaker");
+        saved.Username.Should().Be("baker");
+        saved.IsVerified.Should().BeTrue();
+        saved.EncryptedAccessToken.Should().Be("p:yt-access");
+        saved.ProfileUrl.Should().Be("https://www.youtube.com/@baker");
+        _analytics.Verify(
+            a => a.RecordForUserAsync(
+                "usr_owner",
+                AnalyticsEventNames.YouTubeAccountConnected,
+                null,
+                "youtube",
+                It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
@@ -596,6 +677,9 @@ public sealed class LinkedPlatformAccountServiceTests
             TokenResolver(),
             _analytics.Object,
             Options.Create(new TikTokOptions()),
+            _youTube.Object,
+            _youTubeTokens.Object,
+            Options.Create(new YouTubeOptions()),
             NullLogger<LinkedPlatformAccountService>.Instance);
     }
 
@@ -605,6 +689,15 @@ public sealed class LinkedPlatformAccountServiceTests
             _protector,
             _repository.Object,
             NullLogger<TikTokAccessTokenResolver>.Instance);
+
+    private static IOptions<YouTubeOptions> YouTubeOptions() =>
+        Options.Create(new YouTubeOptions
+        {
+            ClientId = "yt-client",
+            ClientSecret = "yt-secret",
+            RedirectUri = "https://dev.godu.it/youtube/callback",
+            FrontendReturnUrl = "http://localhost:4200/settings",
+        });
 
     private static TikTokTokenResult ValidTokens() => new()
     {

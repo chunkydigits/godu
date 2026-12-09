@@ -139,6 +139,13 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'youtube/callback',
+    loadComponent: () =>
+      import('./modules/settings/pages/youtube-oauth-callback/youtube-oauth-callback.component').then(
+        (m) => m.YouTubeOAuthCallbackComponent,
+      ),
+  },
+  {
     path: 't/:username/:slug',
     data: { provider: 'tiktok' },
     loadComponent: () =>

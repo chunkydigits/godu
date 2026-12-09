@@ -7,6 +7,7 @@ using Godu.Service.Creators;
 using Godu.Service.Identity;
 using Godu.Service.StepsItems;
 using Godu.Service.TikTok;
+using Godu.Service.YouTube;
 using Moq;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,6 +19,7 @@ public sealed class StepsItemServiceTests
     private readonly Mock<IStepsItemRepository> _repository = new();
     private readonly Mock<ILinkedPlatformAccountRepository> _accounts = new();
     private readonly Mock<ITikTokVideoOwnershipVerifier> _ownership = new();
+    private readonly Mock<IYouTubeVideoOwnershipVerifier> _youTubeOwnership = new();
     private readonly Mock<ICreatorService> _creators = new();
     private readonly Mock<ICreatorEntitlementService> _entitlement = new();
     private readonly Mock<IAdminAccessService> _admin = new();
@@ -61,6 +63,7 @@ public sealed class StepsItemServiceTests
             _ownership.Object,
             _creators.Object,
             _entitlement.Object,
+            _youTubeOwnership.Object,
             _admin.Object);
     }
 
@@ -634,6 +637,47 @@ public sealed class StepsItemServiceTests
                 It.IsAny<string?>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task PublishMineAsync_WhenYouTubeChannelOwnsTheVideo_ThenMakesPublic()
+    {
+        Authenticate("usr_owner");
+        var existing = SampleDocument("usr_owner", "published");
+        existing.Video.Provider = "youtube";
+        existing.Video.ExternalVideoId = "abcdefghijk";
+        existing.Video.SourceUrl = "https://www.youtube.com/watch?v=abcdefghijk";
+        existing.Video.CreatorUsername = "baker";
+        existing.Video.CreatorExternalAccountId = "UCbaker";
+        var account = TikTokAccount(verified: true);
+        account.Provider = "youtube";
+        account.ExternalAccountId = "UCbaker";
+        account.Username = "baker";
+        _repository
+            .Setup(r => r.GetByIdAsync(existing.Id, "usr_owner", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+        _accounts
+            .Setup(r => r.ListByUserAsync("usr_owner", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([account]);
+        _youTubeOwnership
+            .Setup(o => o.OwnsVideoAsync(account, "abcdefghijk", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _repository
+            .Setup(r => r.SlugTakenAsync("usr_owner", account.Id, "loaf", existing.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        _repository
+            .Setup(r => r.UpdateAsync(It.IsAny<StepsItemDocument>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((StepsItemDocument doc, CancellationToken _) => doc);
+
+        var result = await _sut.PublishMineAsync(existing.Id, new PublishStepsItemRequest { Slug = "loaf" });
+
+        result.Visibility.Should().Be("public");
+        result.LinkedPlatformAccountId.Should().Be(account.Id);
+        result.Video.CreatorExternalAccountId.Should().Be("UCbaker");
+        result.PublicPath.Should().Be("/y/baker/loaf");
+        _ownership.Verify(
+            o => o.OwnsVideoAsync(It.IsAny<LinkedPlatformAccountDocument>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]

@@ -20,9 +20,9 @@
       @if (view.actionMessage) {
         <p class="notice">{{ view.actionMessage }}</p>
       }
-      @if (!view.hasVerifiedTikTok && !view.error) {
+      @if (!view.canPublish && view.canPublishPublic && !view.error) {
         <p class="notice">
-          Connect a verified TikTok account in
+          Connect a verified TikTok or YouTube account in
           <a routerLink="/settings">Settings</a>
           to publish Godus on a public URL.
         </p>

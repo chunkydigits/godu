@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LinkedPlatformAccount } from '../../settings/models/linked-platform-account.model';
-import { linkedTikTokOwnsVideo } from './linked-tiktok-owns-video';
+import { linkedAccountOwnsVideo, linkedTikTokOwnsVideo } from './linked-tiktok-owns-video';
 
 function account(
   overrides: Partial<LinkedPlatformAccount> = {},
@@ -72,5 +72,29 @@ describe('linkedTikTokOwnsVideo', () => {
         [account()],
       ),
     ).toBe(true);
+  });
+});
+
+describe('linkedAccountOwnsVideo', () => {
+  it('matches a YouTube video to the linked channel id', () => {
+    expect(
+      linkedAccountOwnsVideo(
+        {
+          provider: 'youtube',
+          creatorUsername: 'old',
+          creatorExternalAccountId: 'UCbaker',
+        },
+        [account({ provider: 'youtube', externalAccountId: 'UCbaker', username: 'baker' })],
+      ),
+    ).toBe(true);
+  });
+
+  it('does not treat a TikTok account as the owner of a YouTube video', () => {
+    expect(
+      linkedAccountOwnsVideo(
+        { provider: 'youtube', creatorUsername: 'coach' },
+        [account()],
+      ),
+    ).toBe(false);
   });
 });

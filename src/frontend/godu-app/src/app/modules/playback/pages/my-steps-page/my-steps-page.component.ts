@@ -27,7 +27,7 @@ import { AnalyticsService } from '../../../../core/analytics/analytics.service';
 import { ShareGoduService } from '../../services/share-godu.service';
 import { ApiStepsItem } from '../../models/api-steps-item.model';
 import { usesVideoContent } from '../../models/video-reference.model';
-import { linkedTikTokOwnsVideo } from '../../models/linked-tiktok-owns-video';
+import { linkedAccountOwnsVideo } from '../../models/linked-tiktok-owns-video';
 import { isValidSlug, publicViewerPath, slugFromTitle } from '../../models/public-path';
 import { activityCount } from '../../models/step-entry';
 import { DemoStepsItem } from '../../models/demo-steps-item.model';
@@ -148,13 +148,13 @@ export class MyStepsPageComponent {
   }
 
   canPublishItem(item: ApiStepsItem, view: MyStepsView): boolean {
-    if (!view.canPublish) {
+    if (!view.canPublishPublic) {
       return false;
     }
     if (!usesVideoContent(item)) {
-      return true;
+      return view.hasVerifiedTikTok;
     }
-    return linkedTikTokOwnsVideo(item.video, view.accounts);
+    return linkedAccountOwnsVideo(item.video, view.accounts);
   }
 
   publicHref(item: ApiStepsItem): string | null {
@@ -230,13 +230,16 @@ export class MyStepsPageComponent {
         const hasVerifiedTikTok = accounts.some(
           (account) => account.provider.toLowerCase() === 'tiktok' && account.isVerified,
         );
+        const hasVerifiedYouTube = accounts.some(
+          (account) => account.provider.toLowerCase() === 'youtube' && account.isVerified,
+        );
         const canPublishPublic = profile?.canPublishPublic !== false;
         return emptyView({
           items,
           accounts,
           hasVerifiedTikTok,
           canPublishPublic,
-          canPublish: hasVerifiedTikTok && canPublishPublic,
+          canPublish: (hasVerifiedTikTok || hasVerifiedYouTube) && canPublishPublic,
           subscriptionPrice: `£${(profile?.monthlyPriceGbp || 9.99).toFixed(2)}`,
           actionMessage,
         });

@@ -26,6 +26,8 @@ public static class ServiceConfiguration
         services.AddScoped<ITrialExpiryMailService, TrialExpiryMailService>();
         services.AddScoped<ITikTokAccessTokenResolver, TikTokAccessTokenResolver>();
         services.AddScoped<ITikTokVideoOwnershipVerifier, TikTokVideoOwnershipVerifier>();
+        services.AddScoped<IYouTubeAccessTokenResolver, YouTubeAccessTokenResolver>();
+        services.AddScoped<IYouTubeVideoOwnershipVerifier, YouTubeVideoOwnershipVerifier>();
         services.AddScoped<IUserProvisioningService, UserProvisioningService>();
         services.AddScoped<IUserSettingsService, UserSettingsService>();
         services.AddScoped<IAdminAccessService, AdminAccessService>();
@@ -48,6 +50,11 @@ public static class ServiceConfiguration
         {
             client.BaseAddress = new Uri("https://www.tiktok.com/");
             client.Timeout = TimeSpan.FromSeconds(10);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Godu/1.0 (+https://godu.it)");
+        });
+        services.AddHttpClient<IYouTubeOAuthClient, YouTubeOAuthClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Godu/1.0 (+https://godu.it)");
         });
         services.AddHttpClient<IYouTubeMetadataService, YouTubeMetadataService>(client =>

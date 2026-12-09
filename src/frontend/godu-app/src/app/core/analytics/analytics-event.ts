@@ -26,6 +26,8 @@ export const AnalyticsEvent = {
   Logout: 'logout',
   TikTokAccountConnected: 'tiktok_account_connected',
   TikTokAccountVerified: 'tiktok_account_verified',
+  YouTubeAccountConnected: 'youtube_account_connected',
+  YouTubeAccountVerified: 'youtube_account_verified',
   FirstCreatorGoduPublished: 'first_creator_godu_published',
   CreatorTrialStarted: 'creator_trial_started',
   TrialExpired: 'trial_expired',

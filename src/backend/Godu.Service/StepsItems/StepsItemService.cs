@@ -9,6 +9,7 @@ using Godu.Service.Identity;
 using Godu.Service.Mapping;
 using Godu.Service.TikTok;
 using Godu.Service.Validation;
+using Godu.Service.YouTube;
 using Godu.Utility;
 using System.Security.Cryptography;
 using System.Text;
@@ -21,6 +22,7 @@ public sealed class StepsItemService : IStepsItemService
     private readonly ILinkedPlatformAccountRepository _platformAccounts;
     private readonly ICurrentUser _currentUser;
     private readonly ITikTokVideoOwnershipVerifier _ownership;
+    private readonly IYouTubeVideoOwnershipVerifier? _youTubeOwnership;
     private readonly ICreatorService _creators;
     private readonly ICreatorEntitlementService _entitlement;
     private readonly IAdminAccessService? _admin;
@@ -32,12 +34,14 @@ public sealed class StepsItemService : IStepsItemService
         ITikTokVideoOwnershipVerifier ownership,
         ICreatorService creators,
         ICreatorEntitlementService entitlement,
+        IYouTubeVideoOwnershipVerifier? youTubeOwnership = null,
         IAdminAccessService? admin = null)
     {
         _repository = repository;
         _platformAccounts = platformAccounts;
         _currentUser = currentUser;
         _ownership = ownership;
+        _youTubeOwnership = youTubeOwnership;
         _creators = creators;
         _entitlement = entitlement;
         _admin = admin;
@@ -342,25 +346,24 @@ public sealed class StepsItemService : IStepsItemService
         if (StepsItemMapper.UsesVideoContent(existing)
             && string.IsNullOrWhiteSpace(existing.Video.ExternalVideoId))
         {
-            throw new InvalidOperationException("A TikTok video is required to publish.");
+            throw new InvalidOperationException("A video is required to publish.");
         }
 
         var account = await ResolvePublishAccountAsync(userId, existing, request.LinkedPlatformAccountId, cancellationToken)
             .ConfigureAwait(false);
+        var label = PublishLabel(existing);
 
         if (!account.IsVerified)
         {
-            throw new InvalidOperationException("A verified TikTok account is required to publish.");
+            throw new InvalidOperationException($"A verified {label} account is required to publish.");
         }
 
         if (StepsItemMapper.UsesVideoContent(existing))
         {
-            var owned = await _ownership
-                .OwnsVideoAsync(account, existing.Video.ExternalVideoId, cancellationToken)
-                .ConfigureAwait(false);
+            var owned = await VideoIsOwnedAsync(existing, account, cancellationToken).ConfigureAwait(false);
             if (!owned)
             {
-                throw new InvalidOperationException("This TikTok video is not owned by the linked account.");
+                throw new InvalidOperationException($"This {label} video is not owned by the linked account.");
             }
         }
 
@@ -510,12 +513,14 @@ public sealed class StepsItemService : IStepsItemService
         }
 
         var accounts = await _platformAccounts.ListByUserAsync(userId, cancellationToken).ConfigureAwait(false);
+        var provider = PublishProvider(item);
+        var label = PublishLabel(item);
         var tiktok = accounts
-            .Where(a => a.IsVerified && string.Equals(a.Provider, "tiktok", StringComparison.OrdinalIgnoreCase))
+            .Where(a => a.IsVerified && string.Equals(a.Provider, provider, StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (tiktok.Count == 0)
         {
-            throw new InvalidOperationException("Connect a verified TikTok account in Settings before publishing.");
+            throw new InvalidOperationException($"Connect a verified {label} account in Settings before publishing.");
         }
 
         var videoOpenId = item.Video.CreatorExternalAccountId?.Trim();
@@ -528,7 +533,7 @@ public sealed class StepsItemService : IStepsItemService
                 return byId;
             }
 
-            throw new InvalidOperationException("This TikTok video is not from a linked account.");
+            throw new InvalidOperationException($"This {label} video is not from a linked account.");
         }
 
         var videoHandle = item.Video.CreatorUsername?.Trim().TrimStart('@');
@@ -544,7 +549,7 @@ public sealed class StepsItemService : IStepsItemService
 
         if (!string.IsNullOrWhiteSpace(videoHandle))
         {
-            throw new InvalidOperationException("This TikTok video is not from a linked account.");
+            throw new InvalidOperationException($"This {label} video is not from a linked account.");
         }
 
         if (tiktok.Count == 1)
@@ -553,8 +558,46 @@ public sealed class StepsItemService : IStepsItemService
         }
 
         throw new InvalidOperationException(
-            "Choose which verified TikTok account owns this video.");
+            $"Choose which verified {label} account owns this video.");
     }
+
+    private async Task<bool> VideoIsOwnedAsync(
+        StepsItemDocument item,
+        LinkedPlatformAccountDocument account,
+        CancellationToken cancellationToken)
+    {
+        if (PublishProvider(item) == "youtube")
+        {
+            if (_youTubeOwnership is null)
+            {
+                throw new InvalidOperationException("YouTube ownership verification is not configured.");
+            }
+
+            return await _youTubeOwnership
+                .OwnsVideoAsync(account, item.Video.ExternalVideoId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return await _ownership
+            .OwnsVideoAsync(account, item.Video.ExternalVideoId, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Cards-only Godus still publish against TikTok, which is the original creator account.</summary>
+    private static string PublishProvider(StepsItemDocument item)
+    {
+        if (!StepsItemMapper.UsesVideoContent(item))
+        {
+            return "tiktok";
+        }
+
+        return string.Equals(item.Video.Provider, "youtube", StringComparison.OrdinalIgnoreCase)
+            ? "youtube"
+            : "tiktok";
+    }
+
+    private static string PublishLabel(StepsItemDocument item) =>
+        PublishProvider(item) == "youtube" ? "YouTube" : "TikTok";
 
     private static void EnsureAccountMatchesVideo(
         StepsItemDocument item,
@@ -565,7 +608,7 @@ public sealed class StepsItemService : IStepsItemService
         {
             if (!string.Equals(account.ExternalAccountId, videoOpenId, StringComparison.Ordinal))
             {
-                throw new InvalidOperationException("This TikTok video is not from a linked account.");
+                throw new InvalidOperationException($"This {PublishLabel(item)} video is not from a linked account.");
             }
 
             return;
@@ -583,7 +626,7 @@ public sealed class StepsItemService : IStepsItemService
             return;
         }
 
-        throw new InvalidOperationException("This TikTok video is not from a linked account.");
+        throw new InvalidOperationException($"This {PublishLabel(item)} video is not from a linked account.");
     }
 
     private async Task<StepsItemResponse?> ToPublicResponseAsync(

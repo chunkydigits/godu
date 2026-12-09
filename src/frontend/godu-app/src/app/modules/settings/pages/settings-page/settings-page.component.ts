@@ -8,6 +8,7 @@ import {
   Observable,
   Subject,
   catchError,
+  forkJoin,
   map,
   merge,
   of,
@@ -44,6 +45,7 @@ interface SettingsView {
   error: string | null;
   actionMessage: string | null;
   tikTokConnectUrl: string | null;
+  youTubeConnectUrl: string | null;
 }
 
 interface ProfileEditorView {
@@ -96,7 +98,7 @@ export class SettingsPageComponent {
   readonly notice$ = this.route.queryParamMap.pipe(
     map((params) => ({
       linked: params.get('linked'),
-      error: mapConnectError(params.get('error')),
+      error: mapConnectError(params.get('error'), params.get('platform')),
     })),
   );
 
@@ -113,7 +115,7 @@ export class SettingsPageComponent {
       switchMap((id) =>
         this.platformAccounts.disconnect(id).pipe(
           switchMap(() =>
-            this.loadView('TikTok account disconnected.'),
+            this.loadView('Creator account disconnected.'),
           ),
           startWith({
             loading: true,
@@ -123,6 +125,7 @@ export class SettingsPageComponent {
             error: null,
             actionMessage: null,
             tikTokConnectUrl: null,
+            youTubeConnectUrl: null,
           }),
           catchError((err: unknown) => of(toErrorView(err, 'Could not disconnect account.'))),
         ),
@@ -146,8 +149,9 @@ export class SettingsPageComponent {
             refreshing: true,
             accounts: [] as LinkedPlatformAccount[],
             error: null,
-            actionMessage: 'Checking TikTok for your current handle…',
+            actionMessage: 'Checking for your current handle…',
             tikTokConnectUrl: null,
+            youTubeConnectUrl: null,
           }),
           catchError((err: unknown) => of(toErrorView(err, 'Could not refresh handle.'))),
         ),
@@ -166,6 +170,23 @@ export class SettingsPageComponent {
     return accounts.some(
       (account) => account.provider.trim().toLowerCase() === 'tiktok' && account.isVerified,
     );
+  }
+
+  hasVerifiedYouTube(accounts: LinkedPlatformAccount[]): boolean {
+    return accounts.some(
+      (account) => account.provider.trim().toLowerCase() === 'youtube' && account.isVerified,
+    );
+  }
+
+  providerLabel(provider: string): string {
+    switch (provider.trim().toLowerCase()) {
+      case 'youtube':
+        return 'YouTube';
+      case 'tiktok':
+        return 'TikTok';
+      default:
+        return provider;
+    }
   }
 
   onVoiceCuesDefaultChange(enabled: boolean): void {
@@ -244,24 +265,37 @@ export class SettingsPageComponent {
           error: null,
           actionMessage,
           tikTokConnectUrl: null,
+          youTubeConnectUrl: null,
         };
-        if (this.hasVerifiedTikTok(accounts) || this.tikTokConnectBlockReason) {
+        if (this.tikTokConnectBlockReason) {
           return of(view);
         }
 
-        return this.platformAccounts.startConnect('tiktok').pipe(
-          map(
-            (started): SettingsView => ({
+        const needTikTok = !this.hasVerifiedTikTok(accounts);
+        const needYouTube = !this.hasVerifiedYouTube(accounts);
+        if (!needTikTok && !needYouTube) {
+          return of(view);
+        }
+
+        return forkJoin({
+          tiktok: needTikTok
+            ? this.platformAccounts.startConnect('tiktok').pipe(catchError(() => of(null)))
+            : of(null),
+          youtube: needYouTube
+            ? this.platformAccounts.startConnect('youtube').pipe(catchError(() => of(null)))
+            : of(null),
+        }).pipe(
+          map((started): SettingsView => {
+            const next: SettingsView = {
               ...view,
-              tikTokConnectUrl: started.authorizationUrl,
-            }),
-          ),
-          catchError((err: unknown) =>
-            of({
-              ...view,
-              error: problemDetail(err, 'Could not start TikTok connect.'),
-            }),
-          ),
+              tikTokConnectUrl: started.tiktok?.authorizationUrl ?? null,
+              youTubeConnectUrl: started.youtube?.authorizationUrl ?? null,
+            };
+            if (needTikTok && !next.tikTokConnectUrl && needYouTube && !next.youTubeConnectUrl) {
+              next.error = 'Could not start account connect. Check that TikTok and YouTube are configured.';
+            }
+            return next;
+          }),
         );
       }),
       startWith({
@@ -272,6 +306,7 @@ export class SettingsPageComponent {
         error: null,
         actionMessage: null,
         tikTokConnectUrl: null,
+        youTubeConnectUrl: null,
       }),
       catchError((err: unknown) => of(toErrorView(err, 'Could not load creator accounts.'))),
     );
@@ -396,33 +431,43 @@ function resolveTikTokConnectBlockReason(): string | null {
 
   const ua = window.navigator.userAgent;
   if (/TikTok|BytedanceWebview|Instagram|FBAN|FBAV/i.test(ua)) {
-    return 'Open this page in Safari or Chrome to connect TikTok. In-app browsers cannot complete TikTok verification.';
+    return 'Open this page in Safari or Chrome to connect TikTok or YouTube. In-app browsers cannot complete account verification.';
   }
 
   const nav = window.navigator as Navigator & { standalone?: boolean };
   if (window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true) {
-    return 'Open Godu in a regular browser tab (with an address bar) to connect TikTok. The home-screen app cannot complete TikTok verification.';
+    return 'Open Godu in a regular browser tab (with an address bar) to connect TikTok or YouTube. The home-screen app cannot complete account verification.';
   }
 
   return null;
 }
 
-function mapConnectError(code: string | null): string | null {
+function mapConnectError(code: string | null, platform: string | null): string | null {
+  const youtube = platform === 'youtube';
+  const name = youtube ? 'YouTube' : 'TikTok';
   switch (code) {
     case 'denied':
-      return 'TikTok connect was cancelled.';
+      return `${name} connect was cancelled.`;
     case 'conflict':
-      return 'That TikTok account is already linked to another Godu user.';
+      return `That ${name} account is already linked to another Godu user.`;
     case 'invalid':
-      return 'TikTok connect expired or was invalid. Try again.';
+      return `${name} connect expired or was invalid. Try again.`;
     case 'token':
-      return 'TikTok accepted login but refused the token exchange. Check that the client key, secret, and redirect URI match this environment.';
+      return youtube
+        ? 'Google accepted login but refused the token exchange. Check the client id, secret, and redirect URI.'
+        : 'TikTok accepted login but refused the token exchange. Check that the client key, secret, and redirect URI match this environment.';
     case 'profile':
-      return 'TikTok login succeeded but the profile request failed. Try connecting again.';
+      return youtube
+        ? 'YouTube login succeeded but the channel list failed. Try connecting again.'
+        : 'TikTok login succeeded but the profile request failed. Try connecting again.';
+    case 'channel':
+      return 'No channel found.';
     case 'username':
       return 'TikTok did not return a username. Confirm user.info.profile is approved and granted.';
     case 'failed':
-      return 'TikTok connect failed. Check Login Kit credentials and try again.';
+      return youtube
+        ? 'YouTube connect failed. Check the OAuth client and try again.'
+        : 'TikTok connect failed. Check Login Kit credentials and try again.';
     default:
       return null;
   }
@@ -442,11 +487,13 @@ function toErrorView(err: unknown, fallback: string): SettingsView {
     error: detail,
     actionMessage: null,
     tikTokConnectUrl: null,
+    youTubeConnectUrl: null,
   };
 }
 
 function refreshHandleMessage(result: RefreshHandleResult): string {
-  const current = result.account.username ? `@${result.account.username}` : 'your TikTok handle';
+  const name = result.account.provider.trim().toLowerCase() === 'youtube' ? 'YouTube' : 'TikTok';
+  const current = result.account.username ? `@${result.account.username}` : `your ${name} handle`;
   if (!result.handleChanged) {
     return `Handle is still ${current}.`;
   }
