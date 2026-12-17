@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dumpTikTokEmbedDiagnostics } from './tiktok-embed-diagnostics';
 import { TikTokVideoPlayer } from './tiktok-video-player';
 
 const TIKTOK_ORIGIN = 'https://www.tiktok.com';
@@ -164,6 +165,42 @@ describe('TikTokVideoPlayer', () => {
 
     expect(seen).toEqual([{ currentTime: 12.4, duration: 40 }]);
     await expect(player.getCurrentTime()).resolves.toBe(12.4);
+  });
+
+  it('records player errors from the embed without sending extra commands', () => {
+    const iframe = host.querySelector('iframe')!;
+    posted = [];
+    spyOnPost();
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          'x-tiktok-player': true,
+          type: 'onPlayerError',
+          value: { errorCode: 4001, errorType: 'VIDEO_ERROR' },
+        },
+        origin: TIKTOK_ORIGIN,
+        source: iframe.contentWindow,
+      }),
+    );
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          'x-tiktok-player': true,
+          type: 'onPlayerError',
+          value: { errorCode: 8, errorType: 'EVIL_ORIGIN' },
+        },
+        origin: 'https://evil.example',
+        source: iframe.contentWindow,
+      }),
+    );
+
+    const dumped = dumpTikTokEmbedDiagnostics();
+    expect(dumped).toContain('"errorCode":4001');
+    expect(dumped).toContain('"errorType":"VIDEO_ERROR"');
+    expect(dumped).toContain('https://www.tiktok.com/player/v1/123');
+    expect(dumped).not.toContain('EVIL_ORIGIN');
+    expect(posted).toEqual([]);
   });
 
   it('ignores messages that are not from the embed', () => {

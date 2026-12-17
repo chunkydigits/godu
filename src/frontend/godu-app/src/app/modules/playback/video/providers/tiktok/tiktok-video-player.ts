@@ -5,6 +5,7 @@ import {
   KickstartOptions,
   VideoPlayerTimeUpdate,
 } from '../../../models/video-player.interface';
+import { attachTikTokEmbedDiagnostics } from './tiktok-embed-diagnostics';
 
 interface TikTokPlayerMessage<T = unknown> {
   'x-tiktok-player'?: boolean;
@@ -35,6 +36,7 @@ export class TikTokVideoPlayer implements ControllableVideoPlayer {
   private playIntentAt = 0;
   private seekRetries = 0;
   private seekRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private detachDiagnostics: (() => void) | null = null;
 
   private readonly readySubject = new BehaviorSubject<boolean>(false);
   private readonly isPlayingSubject = new BehaviorSubject<boolean>(false);
@@ -124,6 +126,8 @@ export class TikTokVideoPlayer implements ControllableVideoPlayer {
     this.wantPlaying = false;
     this.pendingSeekSeconds = null;
     this.clearSeekRetry();
+    this.detachDiagnostics?.();
+    this.detachDiagnostics = null;
     window.removeEventListener('message', this.onMessage);
     this.readySubject.next(false);
     this.setPlaying(false);
@@ -154,7 +158,13 @@ export class TikTokVideoPlayer implements ControllableVideoPlayer {
 
     this.hostElement.replaceChildren(iframe);
     this.iframe = iframe;
-    iframe.src = this.buildEmbedUrl(options);
+    const iframeUrl = this.buildEmbedUrl(options);
+    this.detachDiagnostics?.();
+    this.detachDiagnostics = attachTikTokEmbedDiagnostics(iframe, {
+      videoId: this.externalVideoId,
+      iframeUrl,
+    });
+    iframe.src = iframeUrl;
   }
 
   /**
