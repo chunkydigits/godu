@@ -81,10 +81,125 @@ function Resolve-CosmosEmulatorPath {
     return $null
 }
 
+function Start-TitledPowerShell {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Title,
+        [Parameter(Mandatory = $true)]
+        [string]$Command
+    )
+
+    $safeTitle = $Title.Replace("'", "''")
+
+    # npm and dotnet replace the console title for as long as they run.
+    $prefix = @"
+`$title = '$safeTitle'
+`$Host.UI.RawUI.WindowTitle = `$title
+`$runspace = [runspacefactory]::CreateRunspace()
+`$runspace.Open()
+`$keeper = [powershell]::Create()
+`$keeper.Runspace = `$runspace
+`$keeper.AddScript({
+    param(`$windowTitle)
+    while (`$true) {
+        try { [Console]::Title = `$windowTitle } catch {}
+        Start-Sleep -Milliseconds 500
+    }
+}).AddArgument(`$title) | Out-Null
+`$script:goduTitleKeeper = `$keeper
+`$script:goduTitleKeeperHandle = `$keeper.BeginInvoke()
+"@
+
+    Start-Process -FilePath "powershell.exe" -ArgumentList @(
+        "-NoExit",
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-Command", ($prefix + [Environment]::NewLine + $Command)
+    ) | Out-Null
+}
+
+function Set-GoduProcessWindowTitle {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string[]]$ProcessName,
+        [Parameter(Mandatory = $true)]
+        [string]$Title
+    )
+
+    try {
+        if (-not ("GoduNative.WindowTitle" -as [type])) {
+            Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace GoduNative {
+    public static class WindowTitle {
+        public static string Title = "";
+        public static readonly HashSet<uint> ProcessIds = new HashSet<uint>();
+
+        public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern bool SetWindowText(IntPtr hWnd, string text);
+
+        [DllImport("user32.dll")]
+        public static extern bool EnumWindows(EnumProc callback, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindowVisible(IntPtr hWnd);
+
+        public static bool OnWindow(IntPtr hWnd, IntPtr lParam) {
+            uint processId;
+            GetWindowThreadProcessId(hWnd, out processId);
+            if (ProcessIds.Contains(processId) && IsWindowVisible(hWnd)) {
+                SetWindowText(hWnd, Title);
+            }
+            return true;
+        }
+    }
+}
+"@
+        }
+
+        [GoduNative.WindowTitle]::Title = $Title
+        [GoduNative.WindowTitle]::ProcessIds.Clear()
+
+        foreach ($name in $ProcessName) {
+            Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
+                [void][GoduNative.WindowTitle]::ProcessIds.Add([uint32]$_.Id)
+            }
+        }
+
+        if ([GoduNative.WindowTitle]::ProcessIds.Count -eq 0) {
+            return
+        }
+
+        $callback = [Delegate]::CreateDelegate(
+            [GoduNative.WindowTitle+EnumProc],
+            [GoduNative.WindowTitle].GetMethod("OnWindow")
+        )
+        [void][GoduNative.WindowTitle]::EnumWindows($callback, [IntPtr]::Zero)
+    }
+    catch {
+        if (-not (Test-Path -Path "variable:script:goduWindowTitleWarned")) {
+            $script:goduWindowTitleWarned = $true
+            Write-Host "Could not set window title '$Title': $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
+}
+
 function Start-CosmosEmulatorIfNeeded {
     Write-Step "Cosmos DB Emulator"
 
+    $cosmosWindowTitle = "GODU: Cosmos"
+    $cosmosProcessNames = @("Microsoft.Azure.Cosmos.Emulator", "CosmosDB.Emulator")
+
     if (Test-PortListening -Port $CosmosPort) {
+        Set-GoduProcessWindowTitle -ProcessName $cosmosProcessNames -Title $cosmosWindowTitle
         Write-Host "Already listening on port $CosmosPort." -ForegroundColor Green
         return
     }
@@ -105,6 +220,7 @@ function Start-CosmosEmulatorIfNeeded {
 
     $deadline = (Get-Date).AddSeconds($CosmosReadyTimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
+        Set-GoduProcessWindowTitle -ProcessName $cosmosProcessNames -Title $cosmosWindowTitle
         if (Test-PortListening -Port $CosmosPort) {
             Write-Host "Cosmos emulator is ready on port $CosmosPort." -ForegroundColor Green
             return
@@ -134,14 +250,9 @@ Write-Host 'Starting Godu UI on http://localhost:$UiPort...' -ForegroundColor Cy
 npm start -- --port $UiPort --ssl false
 "@
 
-    Start-Process -FilePath "powershell.exe" -ArgumentList @(
-        "-NoExit",
-        "-NoProfile",
-        "-ExecutionPolicy", "Bypass",
-        "-Command", $uiCommand
-    ) | Out-Null
+    Start-TitledPowerShell -Title "GODU: UI" -Command $uiCommand
 
-    Write-Host "UI starting in a new window." -ForegroundColor Green
+    Write-Host "UI starting in a new window: GODU: UI" -ForegroundColor Green
 }
 
 function Start-GoduApi {
@@ -162,14 +273,9 @@ Write-Host 'Starting Godu API...' -ForegroundColor Cyan
 dotnet run --project '$apiProject' --launch-profile http
 "@
 
-    Start-Process -FilePath "powershell.exe" -ArgumentList @(
-        "-NoExit",
-        "-NoProfile",
-        "-ExecutionPolicy", "Bypass",
-        "-Command", $apiCommand
-    ) | Out-Null
+    Start-TitledPowerShell -Title "GODU: API" -Command $apiCommand
 
-    Write-Host "API starting in a new window." -ForegroundColor Green
+    Write-Host "API starting in a new window: GODU: API" -ForegroundColor Green
 }
 
 Write-Host "Godu local environment" -ForegroundColor White
