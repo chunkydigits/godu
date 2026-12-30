@@ -434,6 +434,52 @@ export function hasTimedActivity(
   );
 }
 
+/**
+ * True when every activity step moves on without Next: timed auto-advance,
+ * cards, or untimed play-once auto-advance when the clip ends.
+ */
+export function autoStepsThrough(
+  entries: readonly {
+    durationSeconds?: number | null;
+    kind?: string | null;
+    autoAdvance?: boolean;
+    loopVideo?: boolean;
+  }[],
+): boolean {
+  const activities = activityEntries(entries);
+  return activities.length > 0 && activities.every((entry) => stepAutoAdvances(entry));
+}
+
+/** Wall-clock session time is useful for timed Godus and for ones that auto-step through. */
+export function showsSessionTime(
+  entries: readonly {
+    durationSeconds?: number | null;
+    kind?: string | null;
+    autoAdvance?: boolean;
+    loopVideo?: boolean;
+  }[],
+): boolean {
+  return hasTimedActivity(entries) || autoStepsThrough(entries);
+}
+
+function stepAutoAdvances(entry: {
+  durationSeconds?: number | null;
+  kind?: string | null;
+  autoAdvance?: boolean;
+  loopVideo?: boolean;
+}): boolean {
+  if (!entry.autoAdvance) {
+    return false;
+  }
+  if (isCardEntry(entry)) {
+    return true;
+  }
+  if (entry.durationSeconds != null && entry.durationSeconds > 0) {
+    return true;
+  }
+  return entry.loopVideo === false;
+}
+
 /** Spoken elapsed time for the completion summary, e.g. "12 minutes 4 seconds". */
 export function formatElapsed(totalSeconds: number): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));
@@ -455,9 +501,9 @@ export function formatElapsed(totalSeconds: number): string {
 
 export function sessionTimeSummary(
   elapsedSeconds: number | null | undefined,
-  timed: boolean,
+  show: boolean,
 ): string | null {
-  if (!timed || elapsedSeconds == null || elapsedSeconds < 0) {
+  if (!show || elapsedSeconds == null || elapsedSeconds < 0) {
     return null;
   }
   return `It took ${formatElapsed(elapsedSeconds)}.`;

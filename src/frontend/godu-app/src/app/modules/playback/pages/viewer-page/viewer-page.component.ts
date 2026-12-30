@@ -50,7 +50,7 @@ import {
   activityEntries,
   hasMoreIterations,
   hasPreviousIteration,
-  hasTimedActivity,
+  showsSessionTime,
   isOnFinalStep,
   iterationCaption as formatIterationCaption,
   resolvedRepeatCount,
@@ -970,7 +970,7 @@ export class ViewerPageComponent implements OnDestroy {
     this.playHistory.record(item, 'completed', {
       stepCount: totalSteps,
       iterationCount: resolvedRepeatCount(item),
-      elapsedSeconds: hasTimedActivity(item.steps)
+      elapsedSeconds: showsSessionTime(item.steps)
         ? this.playback.snapshot.elapsedSeconds
         : undefined,
     });

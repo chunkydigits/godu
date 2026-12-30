@@ -17,12 +17,14 @@ import {
   formatElapsed,
   hasMoreIterations,
   hasPreviousIteration,
+  autoStepsThrough,
   hasTimedActivity,
   isOnFinalStep,
   iterationCaption,
   lastActivityIndex,
   sessionTimeSummary,
   sessionStepsSummary,
+  showsSessionTime,
   normaliseGapMessage,
   normaliseGapSeconds,
   normaliseCardSeconds,
@@ -211,7 +213,7 @@ describe('step entries', () => {
     ).toBe(false);
   });
 
-  it('summarises elapsed time only for timed Godus', () => {
+  it('summarises elapsed time for timed Godus and auto-stepping ones', () => {
     expect(formatElapsed(0)).toBe('0 seconds');
     expect(formatElapsed(1)).toBe('1 second');
     expect(formatElapsed(45)).toBe('45 seconds');
@@ -222,6 +224,26 @@ describe('step entries', () => {
     expect(hasTimedActivity([{ durationSeconds: null }, { kind: 'gap', durationSeconds: 20 }])).toBe(
       false,
     );
+    expect(
+      autoStepsThrough([
+        { durationSeconds: null, autoAdvance: true, loopVideo: false },
+        { kind: 'gap', durationSeconds: 5, autoAdvance: true },
+        { durationSeconds: null, autoAdvance: true, loopVideo: false },
+      ]),
+    ).toBe(true);
+    expect(
+      autoStepsThrough([{ durationSeconds: null, autoAdvance: true, loopVideo: true }]),
+    ).toBe(false);
+    expect(autoStepsThrough([{ durationSeconds: null, autoAdvance: false, loopVideo: false }])).toBe(
+      false,
+    );
+    expect(
+      showsSessionTime([{ durationSeconds: null, autoAdvance: true, loopVideo: false }]),
+    ).toBe(true);
+    expect(showsSessionTime([{ durationSeconds: 30, autoAdvance: false }])).toBe(true);
+    expect(
+      showsSessionTime([{ durationSeconds: null, autoAdvance: false, loopVideo: false }]),
+    ).toBe(false);
     expect(sessionTimeSummary(94, true)).toBe('It took 1 minute 34 seconds.');
     expect(sessionTimeSummary(94, false)).toBeNull();
     expect(sessionTimeSummary(null, true)).toBeNull();

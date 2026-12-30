@@ -7,10 +7,10 @@ import { StepsItem } from '../../models/steps-item.model';
 import { StepDefinition } from '../../models/step-definition.model';
 import {
   activityCount,
-  hasTimedActivity,
   resolvedRepeatCount,
   sessionStepsSummary,
   sessionTimeSummary,
+  showsSessionTime,
 } from '../../models/step-entry';
 import { CreatorNameComponent } from '../creator-name/creator-name.component';
 import { PlatformMarkComponent } from '../platform-mark/platform-mark.component';
@@ -45,7 +45,7 @@ export class CompletionPanelComponent {
   }
 
   timeSummary(): string | null {
-    return sessionTimeSummary(this.elapsedSeconds, hasTimedActivity(this.stepsItem.steps));
+    return sessionTimeSummary(this.elapsedSeconds, showsSessionTime(this.stepsItem.steps));
   }
 
   viewerLink(item: StepsItem): string {
