@@ -1,0 +1,49 @@
+<section
+  class="godu-cover"
+  [class.godu-cover--text-only]="!imageSrc"
+  aria-label="Godu cover"
+>
+  @if (imageSrc) {
+    <div class="godu-cover__media">
+      @if (siteHref) {
+        <a
+          class="godu-cover__image-link"
+          [href]="siteHref"
+          target="_blank"
+          rel="noopener noreferrer"
+          [attr.aria-label]="'Open ' + (siteLabel || 'external site')"
+        >
+          <img
+            class="godu-cover__image"
+            [src]="imageSrc"
+            [alt]="title"
+            (error)="imageFailed = true"
+          />
+        </a>
+      } @else {
+        <img
+          class="godu-cover__image"
+          [src]="imageSrc"
+          [alt]="title"
+          (error)="imageFailed = true"
+        />
+      }
+    </div>
+  }
+  <div class="godu-cover__copy">
+    <h2 class="godu-cover__title">{{ title }}</h2>
+    @if (copy) {
+      <p class="godu-cover__description">{{ copy }}</p>
+    }
+    @if (siteHref && siteLabel) {
+      <a
+        class="godu-cover__link"
+        [href]="siteHref"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {{ siteLabel }}
+      </a>
+    }
+  </div>
+</section>

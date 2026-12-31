@@ -79,7 +79,8 @@ public static class StepDefinitionValidator
         bool useVideoContent,
         List<string> errors)
     {
-        if (step.DurationSeconds is null or < StepEntryKinds.CardSecondsMin or > StepEntryKinds.CardSecondsMax)
+        if (step.DurationSeconds is { } cardSeconds
+            && (cardSeconds < StepEntryKinds.CardSecondsMin || cardSeconds > StepEntryKinds.CardSecondsMax))
         {
             errors.Add(
                 $"Card {step.Order}: durationSeconds must be between {StepEntryKinds.CardSecondsMin} and {StepEntryKinds.CardSecondsMax}.");
@@ -89,6 +90,12 @@ public static class StepDefinitionValidator
         {
             errors.Add(
                 $"Card {step.Order}: message must be {StepEntryKinds.GapMessageMaxLength} characters or fewer.");
+        }
+
+        if (step.Title?.Trim().Length > StepEntryKinds.GapMessageMaxLength)
+        {
+            errors.Add(
+                $"Card {step.Order}: title must be {StepEntryKinds.GapMessageMaxLength} characters or fewer.");
         }
 
         if (!string.IsNullOrWhiteSpace(step.BackgroundColor) && !StepEntryKinds.IsHexColour(step.BackgroundColor))
@@ -114,6 +121,18 @@ public static class StepDefinitionValidator
             else if (videoDurationSeconds is > 0 && still > videoDurationSeconds)
             {
                 errors.Add($"Card {step.Order}: stillSeconds must be <= video duration.");
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(step.ImageId))
+        {
+            if (!StepEntryKinds.IsImageId(step.ImageId))
+            {
+                errors.Add($"Card {step.Order}: imageId must be an uploaded image id.");
+            }
+            else if (step.StillSeconds is not null)
+            {
+                errors.Add($"Card {step.Order}: use a still or an image, not both.");
             }
         }
     }

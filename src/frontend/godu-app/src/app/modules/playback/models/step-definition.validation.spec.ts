@@ -88,6 +88,21 @@ describe('validateStepDefinition', () => {
     expect(result.errors).toContain('Message must be 256 characters or fewer');
   });
 
+  it('accepts an untimed card', () => {
+    const result = validateStepDefinition(
+      step({
+        id: 'c',
+        title: '',
+        kind: 'card',
+        durationSeconds: null,
+        autoAdvance: false,
+      }),
+      undefined,
+      false,
+    );
+    expect(result.valid).toBe(true);
+  });
+
   it('accepts a colour card', () => {
     const result = validateStepDefinition(
       step({

@@ -18,10 +18,16 @@ export interface StepDefinition {
    * unless auto-advance is on, in which case the clip ending starts the next step.
    */
   loopVideo?: boolean;
-  /** Gap or card copy shown while the entry counts down. */
+  /** Gap copy shown while the entry counts down. Cards may still carry a legacy comment here. */
   message?: string | null;
+  /** Card colour override. Null means the Godu card colours apply. */
   backgroundColor?: string | null;
+  /** Card text colour override. Null means the Godu card colours apply. */
   textColor?: string | null;
   /** When set, the card shows a paused video frame at this time. */
   stillSeconds?: number | null;
+  /** Uploaded card image id. */
+  imageId?: string | null;
+  /** API path or absolute URL for the card image. */
+  imageUrl?: string | null;
 }

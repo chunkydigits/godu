@@ -1512,6 +1512,88 @@ describe('StepPlaybackService', () => {
     expect(service.snapshot.remainingSeconds).toBe(2);
   });
 
+  it('holds an untimed card until Next', async () => {
+    await service.load(
+      createDemoItem({
+        useVideoContent: false,
+        video: {
+          provider: VideoProvider.None,
+          externalVideoId: '',
+          sourceUrl: '',
+        },
+        steps: [
+          {
+            id: 'c1',
+            order: 1,
+            kind: 'card',
+            title: '',
+            startSeconds: 0,
+            endSeconds: 0,
+            durationSeconds: null,
+            autoAdvance: false,
+            message: 'Read this',
+          },
+          {
+            id: 'c2',
+            order: 2,
+            kind: 'card',
+            title: '',
+            startSeconds: 0,
+            endSeconds: 0,
+            durationSeconds: 4,
+            autoAdvance: true,
+            message: 'Then this',
+          },
+        ],
+      }),
+    );
+    await service.start();
+
+    expect(service.snapshot.phase).toBe('playing');
+    expect(service.snapshot.isTimedStep).toBe(false);
+    expect(service.snapshot.remainingSeconds).toBeNull();
+    expect(service.snapshot.selectedStep?.id).toBe('c1');
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(service.snapshot.selectedStep?.id).toBe('c1');
+
+    await service.next();
+    expect(service.snapshot.selectedStep?.id).toBe('c2');
+    expect(service.snapshot.isTimedStep).toBe(true);
+  });
+
+  it('holds a timed card at zero when auto-advance is off', async () => {
+    await service.load(
+      createDemoItem({
+        useVideoContent: false,
+        video: {
+          provider: VideoProvider.None,
+          externalVideoId: '',
+          sourceUrl: '',
+        },
+        steps: [
+          {
+            id: 'c1',
+            order: 1,
+            kind: 'card',
+            title: '',
+            startSeconds: 0,
+            endSeconds: 0,
+            durationSeconds: 2,
+            autoAdvance: false,
+            message: 'Hold',
+          },
+        ],
+      }),
+    );
+    await service.start();
+    await vi.advanceTimersByTimeAsync(2100);
+
+    expect(service.snapshot.phase).toBe('paused');
+    expect(service.snapshot.remainingSeconds).toBe(0);
+    expect(service.snapshot.selectedStep?.id).toBe('c1');
+  });
+
   it('pauses a still card on the chosen frame', async () => {
     const { player, seek, play, pause, kickstartFromUserGesture } = createMockPlayer();
     await service.attachPlayer(player);

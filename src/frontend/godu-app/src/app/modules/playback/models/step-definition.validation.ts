@@ -11,6 +11,7 @@ import {
   isHexColour,
   stepEntryKind,
 } from './step-entry';
+import { isCardImageId } from './card-image';
 
 export interface StepValidationResult {
   valid: boolean;
@@ -53,19 +54,24 @@ export function validateStepDefinition(
 
   if (isCardEntry(step)) {
     const seconds = step.durationSeconds;
-    if (
-      seconds == null ||
-      !Number.isFinite(seconds) ||
-      seconds < CARD_SECONDS_MIN ||
-      seconds > CARD_SECONDS_MAX
-    ) {
-      errors.push(
-        `DurationSeconds must be between ${CARD_SECONDS_MIN} and ${CARD_SECONDS_MAX}`,
-      );
+    if (seconds != null) {
+      if (
+        !Number.isFinite(seconds) ||
+        seconds < CARD_SECONDS_MIN ||
+        seconds > CARD_SECONDS_MAX
+      ) {
+        errors.push(
+          `DurationSeconds must be between ${CARD_SECONDS_MIN} and ${CARD_SECONDS_MAX}`,
+        );
+      }
     }
 
     if ((step.message?.trim().length ?? 0) > GAP_MESSAGE_MAX_LENGTH) {
       errors.push(`Message must be ${GAP_MESSAGE_MAX_LENGTH} characters or fewer`);
+    }
+
+    if ((step.title?.trim().length ?? 0) > GAP_MESSAGE_MAX_LENGTH) {
+      errors.push(`Title must be ${GAP_MESSAGE_MAX_LENGTH} characters or fewer`);
     }
 
     if (step.backgroundColor && !isHexColour(step.backgroundColor)) {
@@ -87,6 +93,14 @@ export function validateStepDefinition(
         step.stillSeconds > videoDurationSeconds
       ) {
         errors.push('StillSeconds must be <= video duration');
+      }
+    }
+
+    if (step.imageId) {
+      if (!isCardImageId(step.imageId)) {
+        errors.push('ImageId must be an uploaded image id');
+      } else if (step.stillSeconds != null) {
+        errors.push('Use a still or an image, not both');
       }
     }
 

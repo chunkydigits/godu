@@ -112,7 +112,8 @@
   padding: 0.5rem 1.25rem 0.25rem;
 }
 
-.viewer__card app-instruction-card {
+.viewer__card app-instruction-card,
+.viewer__card app-godu-cover-panel {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;

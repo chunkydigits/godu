@@ -47,6 +47,17 @@ public sealed class StepsItemResponse
 
     public int? TimingBeepSeconds { get; init; }
 
+    public string? CardBackgroundColor { get; init; }
+
+    public string? CardTextColor { get; init; }
+
+    public string? CoverImageId { get; init; }
+
+    /// <summary>API path for the cover image, when <see cref="CoverImageId"/> is set.</summary>
+    public string? CoverImageUrl { get; init; }
+
+    public string? ExternalUrl { get; init; }
+
     public GoduPlaybackSettings? RecommendedPlaybackSettings { get; init; }
 
     public DateTime CreatedUtc { get; init; }

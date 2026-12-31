@@ -23,10 +23,21 @@ export interface EditorEntryValue {
   autoAdvance?: boolean;
   loopVideo?: boolean;
   message?: string;
+  overrideColours?: boolean;
   backgroundColor?: string;
   textColor?: string;
   stillSeconds?: number | string | null;
   useStill?: boolean;
+  imageId?: string | null;
+  imageUrl?: string | null;
+}
+
+function optionalCardSeconds(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+  const seconds = normaliseCardSeconds(Number(value));
+  return seconds > 0 ? seconds : 0;
 }
 
 export function mapEditorEntryToApiStep(
@@ -61,20 +72,28 @@ export function mapEditorEntryToApiStep(
       stillValue >= 0
         ? stillValue
         : null;
+    const overrideColours =
+      entry.overrideColours === true ||
+      (entry.overrideColours !== false && (!!entry.backgroundColor || !!entry.textColor));
     return {
       id: entry.id || null,
       order,
       kind: 'card',
-      title: null,
-      description: null,
+      title: entry.title?.trim() || null,
+      description: entry.description?.trim() || null,
       startSeconds: 0,
       endSeconds: 0,
-      durationSeconds: normaliseCardSeconds(Number(entry.durationSeconds)),
-      autoAdvance: true,
-      message: normaliseGapMessage(entry.message),
-      backgroundColor: normaliseCardColour(entry.backgroundColor, DEFAULT_CARD_BACKGROUND),
-      textColor: normaliseCardColour(entry.textColor, DEFAULT_CARD_TEXT),
+      durationSeconds: optionalCardSeconds(entry.durationSeconds),
+      autoAdvance: !!entry.autoAdvance,
+      message: null,
+      backgroundColor: overrideColours
+        ? normaliseCardColour(entry.backgroundColor, DEFAULT_CARD_BACKGROUND)
+        : null,
+      textColor: overrideColours
+        ? normaliseCardColour(entry.textColor, DEFAULT_CARD_TEXT)
+        : null,
       stillSeconds: still,
+      imageId: still == null ? entry.imageId?.trim() || null : null,
     };
   }
 

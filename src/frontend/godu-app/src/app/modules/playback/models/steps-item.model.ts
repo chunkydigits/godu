@@ -42,6 +42,16 @@ export interface StepsItem {
    * Viewers can turn ticks off or pick a different interval.
    */
   timingBeepSeconds?: number | null;
+  /** Default card fill for this Godu. */
+  cardBackgroundColor?: string | null;
+  /** Default card text colour for this Godu. */
+  cardTextColor?: string | null;
+  /** Uploaded cover image id for a cards-only Godu. */
+  coverImageId?: string | null;
+  /** API path or absolute URL for the cover image. */
+  coverImageUrl?: string | null;
+  /** Optional external site shown with the cover on a cards-only Godu. */
+  externalUrl?: string | null;
   recommendedPlaybackSettings?: GoduPlaybackSettings | null;
   createdUtc: string;
   updatedUtc?: string;

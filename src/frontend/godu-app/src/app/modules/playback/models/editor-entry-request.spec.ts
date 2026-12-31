@@ -7,9 +7,11 @@ describe('mapEditorEntryToApiStep', () => {
       {
         kind: 'card',
         durationSeconds: 45,
-        message: '  Hold  ',
+        title: '  Hold  ',
+        description: '  Stay tall  ',
         backgroundColor: '#02c998',
         textColor: '#002116',
+        overrideColours: true,
         useStill: true,
         stillSeconds: 4,
       },
@@ -20,7 +22,9 @@ describe('mapEditorEntryToApiStep', () => {
     expect(card).toMatchObject({
       kind: 'card',
       durationSeconds: 45,
-      message: 'Hold',
+      title: 'Hold',
+      description: 'Stay tall',
+      message: null,
       backgroundColor: '#02C998',
       textColor: '#002116',
       stillSeconds: null,
@@ -48,6 +52,22 @@ describe('mapEditorEntryToApiStep', () => {
     );
 
     expect(card?.stillSeconds).toBe(6);
+    expect(card?.imageId).toBeNull();
+  });
+
+  it('keeps a card image when no still is selected', () => {
+    const card = mapEditorEntryToApiStep(
+      {
+        kind: 'card',
+        durationSeconds: 20,
+        imageId: 'img_01TESTIMAGEID000000000000',
+      },
+      0,
+      false,
+    );
+
+    expect(card?.imageId).toBe('img_01TESTIMAGEID000000000000');
+    expect(card?.stillSeconds).toBeNull();
   });
 
   it('keeps a 60-minute card as 3600 seconds', () => {
@@ -61,6 +81,25 @@ describe('mapEditorEntryToApiStep', () => {
     );
 
     expect(card?.durationSeconds).toBe(3600);
+  });
+
+  it('keeps an untimed card and its auto-advance flag', () => {
+    const card = mapEditorEntryToApiStep(
+      {
+        kind: 'card',
+        durationSeconds: null,
+        autoAdvance: false,
+        title: 'Read this',
+      },
+      0,
+      false,
+    );
+
+    expect(card?.durationSeconds).toBeNull();
+    expect(card?.autoAdvance).toBe(false);
+    expect(card?.title).toBe('Read this');
+    expect(card?.backgroundColor).toBeNull();
+    expect(card?.textColor).toBeNull();
   });
 });
 

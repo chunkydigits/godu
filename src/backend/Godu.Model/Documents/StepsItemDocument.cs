@@ -72,6 +72,18 @@ public sealed class StepsItemDocument
     /// </summary>
     public int? TimingBeepSeconds { get; set; }
 
+    /// <summary>Default card fill for this Godu. Hex <c>#RRGGBB</c>.</summary>
+    public string? CardBackgroundColor { get; set; }
+
+    /// <summary>Default card text colour for this Godu. Hex <c>#RRGGBB</c>.</summary>
+    public string? CardTextColor { get; set; }
+
+    /// <summary>Uploaded cover image id for a cards-only Godu, e.g. <c>img_…</c>.</summary>
+    public string? CoverImageId { get; set; }
+
+    /// <summary>Optional external site shown with the cover on a cards-only Godu.</summary>
+    public string? ExternalUrl { get; set; }
+
     public GoduPlaybackSettings? RecommendedPlaybackSettings { get; set; }
 
     public DateTime CreatedUtc { get; init; }

@@ -874,6 +874,8 @@ public sealed class StepsItemServiceTests
         var request = ValidCreateRequest();
         request.UseVideoContent = false;
         request.Video = null;
+        request.CoverImageId = "img_01TESTIMAGEID000000000000";
+        request.ExternalUrl = "example.com/guide";
         request.Steps =
         [
             new StepDefinitionRequest
@@ -896,9 +898,42 @@ public sealed class StepsItemServiceTests
         card.Kind.Should().Be("card");
         card.DurationSeconds.Should().Be(60);
         card.Message.Should().Be("Rest for 60 seconds");
+        card.Title.Should().Be("Rest for 60 seconds");
         card.BackgroundColor.Should().Be("#02C998");
+        saved.CardBackgroundColor.Should().Be("#02C998");
+        saved.CardTextColor.Should().Be("#002116");
         result.UseVideoContent.Should().BeFalse();
         result.Steps[0].Kind.Should().Be("card");
+        result.CardBackgroundColor.Should().Be("#02C998");
+        result.Steps[0].BackgroundColor.Should().BeNull();
+        saved.CoverImageId.Should().Be("img_01TESTIMAGEID000000000000");
+        result.CoverImageUrl.Should().Be("/api/images/img_01TESTIMAGEID000000000000");
+        saved.ExternalUrl.Should().Be("https://example.com/guide");
+        result.ExternalUrl.Should().Be("https://example.com/guide");
+    }
+
+    [Fact]
+    public async Task CreateMineAsync_WhenExternalUrlIsNotHttp_ThenThrowsArgumentException()
+    {
+        Authenticate("usr_owner");
+        var request = ValidCreateRequest();
+        request.UseVideoContent = false;
+        request.Video = null;
+        request.ExternalUrl = "javascript:alert(1)";
+        request.Steps =
+        [
+            new StepDefinitionRequest
+            {
+                Order = 1,
+                Kind = "card",
+                DurationSeconds = 20,
+            },
+        ];
+
+        var act = () => _sut.CreateMineAsync(request);
+
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("*http or https*");
     }
 
     [Fact]

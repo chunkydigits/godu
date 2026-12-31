@@ -5,8 +5,9 @@
 
 .DESCRIPTION
   1. Starts the Azure Cosmos DB Emulator if it is not already running
-  2. Starts the Angular UI on http://localhost:4300
-  3. Starts the .NET API on http://localhost:5300 (HTTP only — required for cloudflared)
+  2. Starts Azurite blob storage if it is not already running
+  3. Starts the Angular UI on http://localhost:4300
+  4. Starts the .NET API on http://localhost:5300 (HTTP only — required for cloudflared)
 
 .EXAMPLE
   .\start.ps1
@@ -16,9 +17,11 @@
 param(
     [string]$CosmosEmulatorPath = "",
     [int]$CosmosPort = 8081,
+    [int]$AzuriteBlobPort = 10000,
     [int]$UiPort = 4300,
     [int]$ApiPort = 5300,
-    [int]$CosmosReadyTimeoutSeconds = 180
+    [int]$CosmosReadyTimeoutSeconds = 180,
+    [int]$AzuriteReadyTimeoutSeconds = 30
 )
 
 Set-StrictMode -Version Latest
@@ -232,6 +235,66 @@ function Start-CosmosEmulatorIfNeeded {
     throw "Timed out after $CosmosReadyTimeoutSeconds seconds waiting for Cosmos emulator on port $CosmosPort."
 }
 
+function Resolve-AzuritePath {
+    $command = Get-Command azurite -ErrorAction SilentlyContinue
+    if ($command -and $command.Source) {
+        return $command.Source
+    }
+
+    $vsRoot = Join-Path ${env:ProgramFiles} "Microsoft Visual Studio"
+    if (Test-Path -LiteralPath $vsRoot) {
+        $found = Get-ChildItem -LiteralPath $vsRoot -Filter "azurite.exe" -Recurse -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        if ($found) {
+            return $found.FullName
+        }
+    }
+
+    return $null
+}
+
+function Start-AzuriteIfNeeded {
+    Write-Step "Azurite blob storage"
+
+    $azuriteWindowTitle = "GODU: Azurite"
+    $azuriteData = Join-Path $repoRoot "azurite"
+
+    if (Test-PortListening -Port $AzuriteBlobPort) {
+        Set-GoduProcessWindowTitle -ProcessName @("azurite", "node") -Title $azuriteWindowTitle
+        Write-Host "Already listening on port $AzuriteBlobPort." -ForegroundColor Green
+        return
+    }
+
+    $azurite = Resolve-AzuritePath
+    if (-not $azurite) {
+        throw "Azurite not found. Install the Visual Studio Azure storage emulator tools, or put azurite on PATH."
+    }
+
+    if (-not (Test-Path -LiteralPath $azuriteData)) {
+        New-Item -ItemType Directory -Path $azuriteData | Out-Null
+    }
+
+    Write-Host "Starting Azurite: $azurite"
+    $azuriteCommand = @"
+`$Host.UI.RawUI.WindowTitle = 'GODU: Azurite'
+Write-Host 'Starting Azurite on http://127.0.0.1:$AzuriteBlobPort...' -ForegroundColor Cyan
+& '$azurite' --silent --location '$azuriteData' --blobHost 127.0.0.1 --blobPort $AzuriteBlobPort --queueHost 127.0.0.1 --queuePort 10001 --tableHost 127.0.0.1 --tablePort 10002 --skipApiVersionCheck
+"@
+    Start-TitledPowerShell -Title $azuriteWindowTitle -Command $azuriteCommand
+
+    $deadline = (Get-Date).AddSeconds($AzuriteReadyTimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-PortListening -Port $AzuriteBlobPort) {
+            Write-Host "Azurite is ready on port $AzuriteBlobPort." -ForegroundColor Green
+            return
+        }
+
+        Start-Sleep -Seconds 1
+    }
+
+    throw "Timed out after $AzuriteReadyTimeoutSeconds seconds waiting for Azurite on port $AzuriteBlobPort."
+}
+
 function Start-GoduUi {
     Write-Step "Angular UI (http://localhost:$UiPort)"
 
@@ -282,12 +345,14 @@ Write-Host "Godu local environment" -ForegroundColor White
 Write-Host "Repo: $repoRoot"
 
 Start-CosmosEmulatorIfNeeded
+Start-AzuriteIfNeeded
 Start-GoduUi
 Start-GoduApi
 
 Write-Step "Done"
-Write-Host "UI:    http://localhost:$UiPort"
-Write-Host "API:   http://localhost:$ApiPort"
+Write-Host "UI:     http://localhost:$UiPort"
+Write-Host "API:    http://localhost:$ApiPort"
 Write-Host "Cosmos: https://localhost:$CosmosPort"
+Write-Host "Azurite: http://127.0.0.1:$AzuriteBlobPort"
 Write-Host ""
 Write-Host "Leave the UI and API windows open while you work."

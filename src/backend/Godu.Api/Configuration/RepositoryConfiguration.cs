@@ -3,6 +3,7 @@ using Godu.Repository.Analytics;
 using Godu.Repository.Cosmos;
 using Godu.Repository.Creators;
 using Godu.Repository.ExternalIdentities;
+using Godu.Repository.Images;
 using Godu.Repository.LinkedPlatformAccounts;
 using Godu.Repository.PlayHistory;
 using Godu.Repository.SavedGodus;
@@ -18,6 +19,18 @@ public static class RepositoryConfiguration
         IConfiguration configuration)
     {
         services.Configure<CosmosOptions>(configuration.GetSection(CosmosOptions.SectionName));
+        services.Configure<BlobStorageOptions>(configuration.GetSection(BlobStorageOptions.SectionName));
+
+        var blobs = configuration.GetSection(BlobStorageOptions.SectionName).Get<BlobStorageOptions>()
+            ?? new BlobStorageOptions();
+        if (blobs.HasConnectionString)
+        {
+            services.AddSingleton<IImageBlobRepository, AzureImageBlobRepository>();
+        }
+        else
+        {
+            services.AddSingleton<IImageBlobRepository, DisabledImageBlobRepository>();
+        }
 
         var cosmos = configuration.GetSection(CosmosOptions.SectionName).Get<CosmosOptions>()
             ?? new CosmosOptions { UseInMemory = true };

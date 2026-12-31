@@ -16,6 +16,8 @@ export interface ApiStepDefinition {
   backgroundColor?: string | null;
   textColor?: string | null;
   stillSeconds?: number | null;
+  imageId?: string | null;
+  imageUrl?: string | null;
 }
 
 export interface ApiVideoReference {
@@ -52,6 +54,11 @@ export interface ApiStepsItem {
   startGapMessage?: string | null;
   repeatCount?: number | null;
   timingBeepSeconds?: number | null;
+  cardBackgroundColor?: string | null;
+  cardTextColor?: string | null;
+  coverImageId?: string | null;
+  coverImageUrl?: string | null;
+  externalUrl?: string | null;
   recommendedPlaybackSettings?: GoduPlaybackSettings | null;
   video: ApiVideoReference;
   steps: ApiStepDefinition[];
@@ -79,6 +86,7 @@ export interface ApiStepDefinitionRequest {
   backgroundColor?: string | null;
   textColor?: string | null;
   stillSeconds?: number | null;
+  imageId?: string | null;
 }
 
 export interface ApiVideoReferenceRequest {
@@ -104,6 +112,10 @@ export interface CreateStepsItemRequest {
   startGapMessage?: string | null;
   repeatCount?: number | null;
   timingBeepSeconds?: number | null;
+  cardBackgroundColor?: string | null;
+  cardTextColor?: string | null;
+  coverImageId?: string | null;
+  externalUrl?: string | null;
   recommendedPlaybackSettings?: GoduPlaybackSettings | null;
   useVideoContent?: boolean;
   video: ApiVideoReferenceRequest;

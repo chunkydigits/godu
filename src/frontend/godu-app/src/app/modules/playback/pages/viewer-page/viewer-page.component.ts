@@ -33,6 +33,7 @@ import { MaterialModule } from '../../../../core/material.module';
 import { ShareGoduService } from '../../services/share-godu.service';
 import { ScreenWakeLockService } from '../../../../core/services/screen-wake-lock.service';
 import { CompletionPanelComponent } from '../../components/completion-panel/completion-panel.component';
+import { GoduCoverPanelComponent } from '../../components/godu-cover-panel/godu-cover-panel.component';
 import { InstructionCardComponent } from '../../components/instruction-card/instruction-card.component';
 import { SaveGoduButtonComponent } from '../../components/save-godu-button/save-godu-button.component';
 import { StepNavigatorComponent } from '../../components/step-navigator/step-navigator.component';
@@ -101,6 +102,7 @@ interface ViewerLoadView {
     VideoHostComponent,
     StepNavigatorComponent,
     CompletionPanelComponent,
+    GoduCoverPanelComponent,
     InstructionCardComponent,
     SaveGoduButtonComponent,
     RouterLink,
@@ -373,6 +375,10 @@ export class ViewerPageComponent implements OnDestroy {
 
   stepTitle(step: StepDefinition | null | undefined): string {
     return step ? activityDisplayTitle(step) : '—';
+  }
+
+  showCardStartCover(item: StepsItem, state: PlaybackState): boolean {
+    return !this.hasVideo(item) && (state.phase === 'ready' || state.phase === 'idle');
   }
 
   instructionCard(state: PlaybackState): StepDefinition | null {

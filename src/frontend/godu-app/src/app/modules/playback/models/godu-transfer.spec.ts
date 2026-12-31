@@ -67,6 +67,8 @@ describe('godu transfer', () => {
         version: 1,
         title: 'Cards',
         useVideoContent: false,
+        coverImageId: 'img_01COVERIMAGEID0000000000000',
+        externalUrl: 'https://example.com/guide',
         steps: [{ kind: 'card', durationSeconds: 20, message: 'Breathe' }],
       }),
     );
@@ -76,8 +78,37 @@ describe('godu transfer', () => {
       return;
     }
     expect(parsed.transfer.useVideoContent).toBe(false);
+    expect(parsed.transfer.coverImageId).toBe('img_01COVERIMAGEID0000000000000');
+    expect(parsed.transfer.externalUrl).toBe('https://example.com/guide');
     expect(parsed.transfer.video.provider).toBe(VideoProvider.None);
-    expect(parsed.transfer.steps[0]).toMatchObject({ kind: 'card', message: 'Breathe' });
+    expect(parsed.transfer.steps[0]).toMatchObject({
+      kind: 'card',
+      title: 'Breathe',
+      message: 'Breathe',
+    });
+  });
+
+  it('imports an untimed card', () => {
+    const parsed = parseGoduTransfer(
+      JSON.stringify({
+        format: 'godu-transfer',
+        version: 1,
+        title: 'Cards',
+        useVideoContent: false,
+        steps: [{ kind: 'card', durationSeconds: null, autoAdvance: false, message: 'Read' }],
+      }),
+    );
+
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) {
+      return;
+    }
+    expect(parsed.transfer.steps[0]).toMatchObject({
+      kind: 'card',
+      durationSeconds: null,
+      autoAdvance: false,
+      message: 'Read',
+    });
   });
 
   it('rejects JSON that is not a Godu', () => {

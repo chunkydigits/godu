@@ -76,6 +76,9 @@ describe('mapApiStepsItem', () => {
       title: 'Cards',
       continuousSoundtrack: false,
       useVideoContent: false,
+      coverImageId: 'img_01COVERIMAGEID0000000000000',
+      coverImageUrl: '/api/images/img_01COVERIMAGEID0000000000000',
+      externalUrl: 'https://example.com/guide',
       createdUtc: '2026-08-25T08:00:00Z',
       updatedUtc: '2026-08-25T08:00:00Z',
       video: {
@@ -94,17 +97,28 @@ describe('mapApiStepsItem', () => {
           durationSeconds: 40,
           autoAdvance: true,
           message: 'Hold',
+          description: 'Stay tall',
           backgroundColor: '#02C998',
           textColor: '#002116',
+          imageId: 'img_01TESTIMAGEID000000000000',
+          imageUrl: '/api/images/img_01TESTIMAGEID000000000000',
         },
       ],
     };
 
     const item = mapApiStepsItem(api);
     expect(item.useVideoContent).toBe(false);
+    expect(item.coverImageId).toBe('img_01COVERIMAGEID0000000000000');
+    expect(item.coverImageUrl).toBe('/api/images/img_01COVERIMAGEID0000000000000');
+    expect(item.externalUrl).toBe('https://example.com/guide');
     expect(item.steps[0].kind).toBe('card');
+    expect(item.steps[0].title).toBe('Hold');
+    expect(item.steps[0].description).toBe('Stay tall');
     expect(item.steps[0].message).toBe('Hold');
+    expect(item.cardBackgroundColor).toBe('#02C998');
     expect(item.steps[0].backgroundColor).toBe('#02C998');
+    expect(item.steps[0].imageId).toBe('img_01TESTIMAGEID000000000000');
+    expect(item.steps[0].imageUrl).toBe('/api/images/img_01TESTIMAGEID000000000000');
   });
 
   it('maps a repeating Godu repeatCount', () => {

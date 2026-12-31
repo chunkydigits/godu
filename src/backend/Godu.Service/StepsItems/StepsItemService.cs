@@ -112,6 +112,14 @@ public sealed class StepsItemService : IStepsItemService
                 : null,
             RepeatCount = NormalizeRepeatCount(request.RepeatCount),
             TimingBeepSeconds = NormalizeTimingBeepSeconds(request.TimingBeepSeconds),
+            CardBackgroundColor = StepsItemMapper.NormaliseGoduCardColour(
+                request.CardBackgroundColor,
+                StepEntryKinds.DefaultCardBackground),
+            CardTextColor = StepsItemMapper.NormaliseGoduCardColour(
+                request.CardTextColor,
+                StepEntryKinds.DefaultCardText),
+            CoverImageId = StepsItemMapper.NormaliseCoverImageId(request.CoverImageId),
+            ExternalUrl = StepsItemMapper.NormaliseExternalUrl(request.ExternalUrl),
             RecommendedPlaybackSettings = request.RecommendedPlaybackSettings,
             UseVideoContent = useVideo,
             Video = video,
@@ -163,6 +171,14 @@ public sealed class StepsItemService : IStepsItemService
             : null;
         existing.RepeatCount = NormalizeRepeatCount(request.RepeatCount);
         existing.TimingBeepSeconds = NormalizeTimingBeepSeconds(request.TimingBeepSeconds);
+        existing.CardBackgroundColor = StepsItemMapper.NormaliseGoduCardColour(
+            request.CardBackgroundColor,
+            StepEntryKinds.DefaultCardBackground);
+        existing.CardTextColor = StepsItemMapper.NormaliseGoduCardColour(
+            request.CardTextColor,
+            StepEntryKinds.DefaultCardText);
+        existing.CoverImageId = StepsItemMapper.NormaliseCoverImageId(request.CoverImageId);
+        existing.ExternalUrl = StepsItemMapper.NormaliseExternalUrl(request.ExternalUrl);
         existing.RecommendedPlaybackSettings = request.RecommendedPlaybackSettings;
         existing.UseVideoContent = useVideo;
         existing.Slug = slug;

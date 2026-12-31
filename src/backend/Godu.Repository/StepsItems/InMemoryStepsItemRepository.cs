@@ -238,6 +238,11 @@ public sealed class InMemoryStepsItemRepository : IStepsItemRepository
             StartGapMessage = item.StartGapMessage,
             RepeatCount = item.RepeatCount,
             TimingBeepSeconds = item.TimingBeepSeconds,
+            CardBackgroundColor = item.CardBackgroundColor,
+            CardTextColor = item.CardTextColor,
+            CoverImageId = item.CoverImageId,
+            ExternalUrl = item.ExternalUrl,
+            RecommendedPlaybackSettings = item.RecommendedPlaybackSettings,
             UseVideoContent = item.UseVideoContent,
             CreatedUtc = item.CreatedUtc,
             UpdatedUtc = item.UpdatedUtc,
@@ -269,6 +274,7 @@ public sealed class InMemoryStepsItemRepository : IStepsItemRepository
                     BackgroundColor = s.BackgroundColor,
                     TextColor = s.TextColor,
                     StillSeconds = s.StillSeconds,
+                    ImageId = s.ImageId,
                 })
                 .ToList(),
         };

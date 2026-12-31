@@ -7,7 +7,7 @@ import {
 } from './timing-beep';
 
 /** Collapsible groups of fields on the Godu editor page. */
-export type EditorSectionId = 'video' | 'gaps' | 'repeat' | 'timing' | 'steps';
+export type EditorSectionId = 'video' | 'gaps' | 'repeat' | 'timing' | 'cards' | 'steps';
 
 export interface EditorSection {
   id: EditorSectionId;
@@ -33,10 +33,13 @@ export const EDITOR_SECTIONS = {
       'description',
       'creatorDisplayName',
       'continuousSoundtrack',
+      'coverImageId',
+      'externalUrl',
     ],
     tips: [
       'Paste a TikTok link or a bare video ID — including mobile share links like vm.tiktok.com. Creator, title and description autofill from TikTok where it allows it. Title and description you have typed yourself are left alone.',
       'Tick Don’t use video content for a cards-only Godu. The URL is then optional, steps are hidden, and cards cannot freeze a TikTok still. Card-only Godus can be published and shared.',
+      'A cards-only Godu can have a cover image and an external site link. Before Start, people see that cover with the title, description, and link.',
       'Title and description are what people see in listings and above the player.',
       'Creator display name is locked to the TikTok handle once the video is imported, so the original creator stays credited.',
     ],
@@ -83,13 +86,22 @@ export const EDITOR_SECTIONS = {
       'Viewers can turn these off or pick a different interval in the playback settings drawer. Their choice always wins.',
     ],
   },
+  cards: {
+    id: 'cards',
+    label: 'Card colours',
+    controls: ['cardBackgroundColor', 'cardTextColor'],
+    tips: [
+      'These colours apply to every card in this Godu. Change them once here instead of on each card.',
+      'A card can still override the Godu colours when that card needs a different look.',
+    ],
+  },
   steps: {
     id: 'steps',
     label: 'Steps',
     controls: ['steps'],
     tips: [
       'Each step loops a slice of the video: Start and End trim the clip, Duration is how long the set / step runs.',
-      `A card is a timed countdown with a comment, from ${GAP_SECONDS_MIN} seconds up to ${CARD_SECONDS_MAX / 60} minutes. It can fill the screen in Godu colours, or freeze a still from the TikTok when video is on.`,
+      `A card can have a title and description, and a countdown from ${GAP_SECONDS_MIN} seconds up to ${CARD_SECONDS_MAX / 60} minutes. Leave duration blank to hold until Next. It can fill the screen in the Godu card colours, show an uploaded image with the copy beside it, or freeze a still from the TikTok when video is on.`,
       'Loop repeats that clip while the step is active. Play once plays it once. Repeating the whole Godu (sets of the workout) is configured under Repeat configuration, not here.',
       'Leave Duration blank when the video already shows its own timing. Untimed play-once holds the step name and description until Next, unless Auto-advance is on.',
       'Auto-advance starts the next step when the timer ends, or when an untimed play-once clip finishes.',

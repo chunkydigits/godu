@@ -26,7 +26,7 @@ export const STEP_ENTRY_KINDS: readonly StepEntryKindOption[] = [
   {
     kind: 'card',
     label: 'Card',
-    hint: 'A timed card with a comment and countdown',
+    hint: 'A card with a title, description, and optional countdown',
     icon: 'style',
   },
   {
@@ -100,11 +100,75 @@ export function isHexColour(value: string | null | undefined): boolean {
 }
 
 export function normaliseCardColour(value: string | null | undefined, fallback: string): string {
+  return normaliseOptionalCardColour(value) ?? fallback;
+}
+
+export function normaliseOptionalCardColour(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   if (!trimmed || !CARD_COLOUR_PATTERN.test(trimmed)) {
-    return fallback;
+    return null;
   }
   return `#${trimmed.slice(1).toUpperCase()}`;
+}
+
+export function resolveCardBackground(
+  cardColour: string | null | undefined,
+  goduColour?: string | null,
+): string {
+  return normaliseCardColour(
+    cardColour,
+    normaliseCardColour(goduColour, DEFAULT_CARD_BACKGROUND),
+  );
+}
+
+export function resolveCardText(
+  cardColour: string | null | undefined,
+  goduColour?: string | null,
+): string {
+  return normaliseCardColour(cardColour, normaliseCardColour(goduColour, DEFAULT_CARD_TEXT));
+}
+
+export function cardHasColourOverride(
+  card: { backgroundColor?: string | null; textColor?: string | null },
+  godu: { backgroundColor: string; textColor: string },
+): boolean {
+  const background = normaliseOptionalCardColour(card.backgroundColor);
+  const text = normaliseOptionalCardColour(card.textColor);
+  return (
+    (!!background && background !== godu.backgroundColor) ||
+    (!!text && text !== godu.textColor)
+  );
+}
+
+/** Godu card colours, lifting a legacy per-card colour when the Godu has none. */
+export function resolveGoduCardColours(
+  item: {
+    cardBackgroundColor?: string | null;
+    cardTextColor?: string | null;
+    steps?: readonly {
+      kind?: string | null;
+      backgroundColor?: string | null;
+      textColor?: string | null;
+    }[];
+  } | null | undefined,
+): { backgroundColor: string; textColor: string } {
+  const cards = (item?.steps ?? []).filter((step) => isCardEntry(step));
+  return {
+    backgroundColor: normaliseCardColour(
+      item?.cardBackgroundColor,
+      normaliseCardColour(
+        cards.find((card) => normaliseOptionalCardColour(card.backgroundColor))?.backgroundColor,
+        DEFAULT_CARD_BACKGROUND,
+      ),
+    ),
+    textColor: normaliseCardColour(
+      item?.cardTextColor,
+      normaliseCardColour(
+        cards.find((card) => normaliseOptionalCardColour(card.textColor))?.textColor,
+        DEFAULT_CARD_TEXT,
+      ),
+    ),
+  };
 }
 
 export function activityEntries<T extends KindedEntry>(entries: readonly T[]): T[] {
@@ -315,9 +379,19 @@ export function activityDisplayTitle(entry: {
   message?: string | null;
 }): string {
   if (isCardEntry(entry)) {
-    return entry.message?.trim() || 'Card';
+    return entry.title?.trim() || entry.message?.trim() || 'Card';
   }
   return entry.title?.trim() || '—';
+}
+
+export function cardDescription(entry: {
+  kind?: string | null;
+  description?: string | null;
+}): string | null {
+  if (!isCardEntry(entry)) {
+    return null;
+  }
+  return entry.description?.trim() || null;
 }
 
 /** Colour card on screen, or the next card during a gap. Still cards use the video overlay. */
@@ -436,7 +510,7 @@ export function hasTimedActivity(
 
 /**
  * True when every activity step moves on without Next: timed auto-advance,
- * cards, or untimed play-once auto-advance when the clip ends.
+ * or untimed play-once auto-advance when the clip ends.
  */
 export function autoStepsThrough(
   entries: readonly {
@@ -471,11 +545,11 @@ function stepAutoAdvances(entry: {
   if (!entry.autoAdvance) {
     return false;
   }
-  if (isCardEntry(entry)) {
-    return true;
-  }
   if (entry.durationSeconds != null && entry.durationSeconds > 0) {
     return true;
+  }
+  if (isCardEntry(entry)) {
+    return false;
   }
   return entry.loopVideo === false;
 }

@@ -35,14 +35,23 @@ public sealed class StepDefinitionDocument
     /// <summary>Gap or card copy shown while the entry counts down.</summary>
     public string? Message { get; set; }
 
-    /// <summary>Card colour fill. Hex <c>#RRGGBB</c>.</summary>
+    /// <summary>
+    /// Optional card colour override. Null means use the Godu card colours.
+    /// Hex <c>#RRGGBB</c>.
+    /// </summary>
     public string? BackgroundColor { get; set; }
 
-    /// <summary>Card text colour. Hex <c>#RRGGBB</c>.</summary>
+    /// <summary>
+    /// Optional card text colour override. Null means use the Godu card colours.
+    /// Hex <c>#RRGGBB</c>.
+    /// </summary>
     public string? TextColor { get; set; }
 
     /// <summary>
     /// When set, the card shows a paused video frame at this time instead of a colour fill.
     /// </summary>
     public double? StillSeconds { get; set; }
+
+    /// <summary>Uploaded card image id, e.g. <c>img_…</c>.</summary>
+    public string? ImageId { get; set; }
 }

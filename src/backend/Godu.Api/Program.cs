@@ -35,6 +35,7 @@ builder.Services.Configure<CreatorMonetisationOptions>(
     builder.Configuration.GetSection(CreatorMonetisationOptions.SectionName));
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
 builder.Services.Configure<ProfileOptions>(builder.Configuration.GetSection(ProfileOptions.SectionName));
+builder.Services.Configure<BlobStorageOptions>(builder.Configuration.GetSection(BlobStorageOptions.SectionName));
 var auth0 = builder.Configuration.GetSection(Auth0Options.SectionName).Get<Auth0Options>()
     ?? throw new InvalidOperationException("Auth0 configuration is required.");
 

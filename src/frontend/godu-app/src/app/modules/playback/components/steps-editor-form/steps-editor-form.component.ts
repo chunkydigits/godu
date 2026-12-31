@@ -1,6 +1,7 @@
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  ChangeDetectorRef,
   Component,
   DestroyRef,
   EventEmitter,
@@ -14,7 +15,11 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormArray, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { catchError, of } from 'rxjs';
+import { problemDetail } from '../../../../core/http-problem';
 import { MaterialModule } from '../../../../core/material.module';
+import { resolveCardImageSrc } from '../../models/card-image';
+import { ImagesApiService } from '../../services/images-api.service';
 import { DurationInputComponent } from '../duration-input/duration-input.component';
 import {
   CONTINUOUS_SOUNDTRACK_TIP,
@@ -26,6 +31,7 @@ import { formatCompactDuration } from '../../models/duration';
 import { clampEndSecondsToVideo, videoEndAdjustedMessage } from '../../models/editor-clip-end';
 import {
   DEFAULT_CARD_BACKGROUND,
+  DEFAULT_CARD_TEXT,
   GAP_MESSAGE_MAX_LENGTH,
   GAP_SECONDS_MAX,
   GAP_SECONDS_MIN,
@@ -55,7 +61,14 @@ import {
 })
 export class StepsEditorFormComponent implements OnInit, OnChanges {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly imagesApi = inject(ImagesApiService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly adjustedEnds = signal(new Set<AbstractControl>());
+  uploadingIndex: number | null = null;
+  uploadError: string | null = null;
+  uploadErrorIndex: number | null = null;
+  uploadingCover = false;
+  coverUploadError: string | null = null;
 
   @Input({ required: true }) form!: FormGroup;
   /** Known TikTok length in seconds. Null until the preview player reports it. */
@@ -91,6 +104,7 @@ export class StepsEditorFormComponent implements OnInit, OnChanges {
   readonly timingBeepSecondsMin = TIMING_BEEP_SECONDS_MIN;
   readonly timingBeepSecondsMax = TIMING_BEEP_SECONDS_MAX;
   readonly defaultCardBackground = DEFAULT_CARD_BACKGROUND;
+  readonly defaultCardText = DEFAULT_CARD_TEXT;
 
   get useVideoContent(): boolean {
     return !this.form.get('noVideoContent')?.value;
@@ -180,7 +194,7 @@ export class StepsEditorFormComponent implements OnInit, OnChanges {
   stepTitle(index: number): string {
     const entry = this.entryAt(index);
     if (isCardEntry(entry)) {
-      return entry?.message?.trim() || 'Card';
+      return entry?.title?.trim() || entry?.message?.trim() || 'Card';
     }
     return entry?.title?.trim() || 'Untitled step';
   }
@@ -237,12 +251,134 @@ export class StepsEditorFormComponent implements OnInit, OnChanges {
     return this.entryAt(index)?.message?.trim() ?? '';
   }
 
-  cardComment(index: number): string {
-    return this.entryAt(index)?.message?.trim() ?? '';
+  cardHeading(index: number): string {
+    return this.stepTitle(index) === 'Card' ? '' : this.stepTitle(index);
   }
 
   cardBackground(index: number): string {
-    return this.entryAt(index)?.backgroundColor?.trim() || this.defaultCardBackground;
+    const entry = this.entryAt(index);
+    if (entry?.overrideColours) {
+      return entry.backgroundColor?.trim() || this.goduCardBackground();
+    }
+    return this.goduCardBackground();
+  }
+
+  onOverrideColoursChange(index: number, checked: boolean): void {
+    if (!checked) {
+      return;
+    }
+    const group = this.steps.at(index);
+    group?.patchValue({
+      backgroundColor: group.get('backgroundColor')?.value || this.goduCardBackground(),
+      textColor: group.get('textColor')?.value || this.goduCardText(),
+    });
+  }
+
+  private goduCardBackground(): string {
+    return this.form.get('cardBackgroundColor')?.value?.trim() || this.defaultCardBackground;
+  }
+
+  private goduCardText(): string {
+    return this.form.get('cardTextColor')?.value?.trim() || this.defaultCardText;
+  }
+
+  coverImageSrc(): string | null {
+    return resolveCardImageSrc(
+      this.form.get('coverImageUrl')?.value,
+      this.form.get('coverImageId')?.value,
+    );
+  }
+
+  onCoverImageSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+
+    this.uploadingCover = true;
+    this.coverUploadError = null;
+    this.imagesApi
+      .upload(file)
+      .pipe(
+        catchError((error: unknown) => {
+          this.coverUploadError = problemDetail(error, 'Could not upload that image.');
+          return of(null);
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        this.uploadingCover = false;
+        if (result) {
+          this.form.patchValue({
+            coverImageId: result.imageId,
+            coverImageUrl: result.imageUrl,
+          });
+        }
+        this.changeDetector.markForCheck();
+      });
+  }
+
+  clearCoverImage(): void {
+    this.form.patchValue({ coverImageId: '', coverImageUrl: '' });
+    this.coverUploadError = null;
+  }
+
+  cardImageSrc(index: number): string | null {
+    const entry = this.entryAt(index);
+    if (!entry || entry.useStill) {
+      return null;
+    }
+    return resolveCardImageSrc(entry.imageUrl, entry.imageId);
+  }
+
+  onCardImageSelected(index: number, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+
+    this.uploadingIndex = index;
+    this.uploadError = null;
+    this.uploadErrorIndex = null;
+    this.imagesApi
+      .upload(file)
+      .pipe(
+        catchError((error: unknown) => {
+          this.uploadError = problemDetail(error, 'Could not upload that image.');
+          this.uploadErrorIndex = index;
+          return of(null);
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        this.uploadingIndex = null;
+        if (result) {
+          const group = this.steps.at(index);
+          group?.patchValue({
+            useStill: false,
+            stillSeconds: null,
+            imageId: result.imageId,
+            imageUrl: result.imageUrl,
+          });
+        }
+        this.changeDetector.markForCheck();
+      });
+  }
+
+  clearCardImage(index: number): void {
+    this.steps.at(index)?.patchValue({ imageId: '', imageUrl: '' });
+    this.uploadError = null;
+    this.uploadErrorIndex = null;
+  }
+
+  onUseStillChange(index: number, checked: boolean): void {
+    if (checked) {
+      this.clearCardImage(index);
+    }
   }
 
   private clampOvershootingEnds(): void {
@@ -303,13 +439,18 @@ export interface StepPreviewRange {
 interface StepEntrySummary {
   kind?: string | null;
   title?: string;
+  description?: string;
   startSeconds?: number | string;
   endSeconds?: number | string;
   durationSeconds?: number | string | null;
   autoAdvance?: boolean;
   loopVideo?: boolean;
   message?: string;
+  overrideColours?: boolean;
   backgroundColor?: string;
+  useStill?: boolean;
+  imageId?: string | null;
+  imageUrl?: string | null;
 }
 
 function toNumber(value: number | string | null | undefined): number | null {

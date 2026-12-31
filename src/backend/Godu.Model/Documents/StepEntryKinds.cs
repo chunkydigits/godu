@@ -36,6 +36,10 @@ public static class StepEntryKinds
         "^#[0-9A-Fa-f]{6}$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    private static readonly Regex ImageId = new(
+        "^img_[A-Za-z0-9]+$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     /// <summary>Entries with no kind predate gaps and are activity steps.</summary>
     public static string Normalise(string? kind)
     {
@@ -70,10 +74,16 @@ public static class StepEntryKinds
 
     public static string NormaliseColour(string? value, string fallback)
     {
+        return NormaliseOptionalColour(value) ?? fallback;
+    }
+
+    /// <summary>Upper-case hex, or null when the value is blank or not a colour.</summary>
+    public static string? NormaliseOptionalColour(string? value)
+    {
         var trimmed = value?.Trim();
         if (string.IsNullOrEmpty(trimmed) || !HexColour.IsMatch(trimmed))
         {
-            return fallback;
+            return null;
         }
 
         return "#" + trimmed[1..].ToUpperInvariant();
@@ -84,4 +94,15 @@ public static class StepEntryKinds
         var trimmed = value?.Trim();
         return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
+
+    public static bool IsImageId(string? value) =>
+        !string.IsNullOrWhiteSpace(value)
+        && value.Trim().Length <= 64
+        && ImageId.IsMatch(value.Trim());
+
+    public static string? NormaliseImageId(string? value) =>
+        IsImageId(value) ? value!.Trim() : null;
+
+    public static string? ImageUrlFor(string? imageId) =>
+        IsImageId(imageId) ? $"/api/images/{imageId!.Trim()}" : null;
 }

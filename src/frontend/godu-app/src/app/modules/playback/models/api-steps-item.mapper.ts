@@ -1,7 +1,12 @@
 import { ApiStepsItem } from './api-steps-item.model';
 import { publicViewerPath } from './public-path';
 import { StepDefinition } from './step-definition.model';
-import { stepEntryKind } from './step-entry';
+import {
+  resolveCardBackground,
+  resolveCardText,
+  resolveGoduCardColours,
+  stepEntryKind,
+} from './step-entry';
 import { StepsItem } from './steps-item.model';
 import { StepsItemStatus } from './steps-item-status.enum';
 import { StepsVisibility } from './steps-visibility.enum';
@@ -9,6 +14,7 @@ import { usesVideoContent, VideoReference } from './video-reference.model';
 import { VideoProvider } from './video-provider.enum';
 
 export function mapApiStepsItem(api: ApiStepsItem): StepsItem {
+  const goduColours = resolveGoduCardColours(api);
   return {
     id: api.id,
     createdByUserId: api.createdByUserId,
@@ -28,6 +34,11 @@ export function mapApiStepsItem(api: ApiStepsItem): StepsItem {
     startGapMessage: api.startGapMessage ?? null,
     repeatCount: api.repeatCount ?? null,
     timingBeepSeconds: api.timingBeepSeconds ?? null,
+    cardBackgroundColor: goduColours.backgroundColor,
+    cardTextColor: goduColours.textColor,
+    coverImageId: api.coverImageId ?? null,
+    coverImageUrl: api.coverImageUrl ?? null,
+    externalUrl: api.externalUrl ?? null,
     recommendedPlaybackSettings: api.recommendedPlaybackSettings ?? null,
     useVideoContent: usesVideoContent(api),
     createdUtc: api.createdUtc,
@@ -37,7 +48,7 @@ export function mapApiStepsItem(api: ApiStepsItem): StepsItem {
     hasClaimableSample: api.hasClaimableSample ?? false,
     sampleClaimExpiresUtc: api.sampleClaimExpiresUtc ?? null,
     video: mapVideo(api.video),
-    steps: api.steps.map(mapStep),
+    steps: api.steps.map((step) => mapStep(step, api)),
   };
 }
 
@@ -53,12 +64,14 @@ function mapVideo(video: ApiStepsItem['video']): VideoReference {
   };
 }
 
-function mapStep(step: ApiStepsItem['steps'][number]): StepDefinition {
+function mapStep(step: ApiStepsItem['steps'][number], item: ApiStepsItem): StepDefinition {
+  const kind = stepEntryKind(step);
+  const goduColours = resolveGoduCardColours(item);
   return {
     id: step.id,
     order: step.order,
-    kind: stepEntryKind(step),
-    title: step.title,
+    kind,
+    title: kind === 'card' ? step.title?.trim() || step.message?.trim() || '' : step.title,
     description: step.description ?? undefined,
     startSeconds: step.startSeconds,
     endSeconds: step.endSeconds,
@@ -66,9 +79,17 @@ function mapStep(step: ApiStepsItem['steps'][number]): StepDefinition {
     autoAdvance: step.autoAdvance,
     loopVideo: step.loopVideo !== false,
     message: step.message ?? null,
-    backgroundColor: step.backgroundColor ?? null,
-    textColor: step.textColor ?? null,
+    backgroundColor:
+      kind === 'card'
+        ? resolveCardBackground(step.backgroundColor, goduColours.backgroundColor)
+        : (step.backgroundColor ?? null),
+    textColor:
+      kind === 'card'
+        ? resolveCardText(step.textColor, goduColours.textColor)
+        : (step.textColor ?? null),
     stillSeconds: step.stillSeconds ?? null,
+    imageId: step.imageId ?? null,
+    imageUrl: step.imageUrl ?? null,
   };
 }
 

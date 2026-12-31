@@ -63,6 +63,59 @@
           <textarea matInput rows="5" formControlName="description"></textarea>
         </mat-form-field>
 
+        @if (!useVideoContent) {
+          <div class="card-image">
+            @if (coverImageSrc(); as imageSrc) {
+              <img class="card-image__preview" [src]="imageSrc" alt="Cover image" />
+            }
+            <div class="card-image__actions">
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="uploadingCover"
+                (click)="coverImageInput.click()"
+              >
+                {{ coverImageSrc() ? 'Replace cover' : 'Add cover image' }}
+              </button>
+              @if (coverImageSrc()) {
+                <button mat-button type="button" (click)="clearCoverImage()">
+                  Remove cover
+                </button>
+              }
+              <input
+                #coverImageInput
+                class="card-image__file"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                (change)="onCoverImageSelected($event)"
+              />
+            </div>
+            @if (uploadingCover) {
+              <p class="field-hint">Uploading cover…</p>
+            }
+            @if (coverUploadError) {
+              <p class="field-hint">{{ coverUploadError }}</p>
+            }
+            <p class="field-hint">
+              Shown with the title and description before Start. JPEG, PNG, or WebP, up to 5 MB.
+            </p>
+          </div>
+
+          <mat-form-field appearance="outline" class="full">
+            <mat-label>External site</mat-label>
+            <input
+              matInput
+              formControlName="externalUrl"
+              maxlength="2048"
+              placeholder="https://example.com"
+            />
+            <mat-hint>Optional. Shown with the cover before Start.</mat-hint>
+            @if (form.get('externalUrl')?.invalid && form.get('externalUrl')?.touched) {
+              <mat-error>Enter an http or https link.</mat-error>
+            }
+          </mat-form-field>
+        }
+
         <mat-form-field appearance="outline" class="full">
           <mat-label>Creator display name</mat-label>
           <input
@@ -208,6 +261,31 @@
 
   <section class="section">
     <ng-container
+      *ngTemplateOutlet="sectionHead; context: { $implicit: sections.cards }"
+    ></ng-container>
+
+    @if (isSectionOpen('cards')) {
+      <div class="section__body">
+        <p class="field-hint">
+          These colours apply to every card. Override them on a card only when that card needs a
+          different look.
+        </p>
+        <div class="card-colours">
+          <label class="card-colours__swatch">
+            <span>Background</span>
+            <input type="color" formControlName="cardBackgroundColor" />
+          </label>
+          <label class="card-colours__swatch">
+            <span>Text</span>
+            <input type="color" formControlName="cardTextColor" />
+          </label>
+        </div>
+      </div>
+    }
+  </section>
+
+  <section class="section">
+    <ng-container
       *ngTemplateOutlet="sectionHead; context: { $implicit: sections.timing }"
     ></ng-container>
 
@@ -276,15 +354,19 @@
                       <span class="step__detail">{{ comment }}</span>
                     }
                   } @else if (isCard(i)) {
-                    <span
-                      class="step__swatch"
-                      [style.background]="cardBackground(i)"
-                      aria-hidden="true"
-                    ></span>
+                    @if (cardImageSrc(i); as imageSrc) {
+                      <img class="step__thumb" [src]="imageSrc" alt="" />
+                    } @else {
+                      <span
+                        class="step__swatch"
+                        [style.background]="cardBackground(i)"
+                        aria-hidden="true"
+                      ></span>
+                    }
                     <span class="step__kind">Card</span>
                     <span class="step__duration">{{ entryDurationLabel(i) }}</span>
-                    @if (cardComment(i); as comment) {
-                      <span class="step__detail">{{ comment }}</span>
+                    @if (cardHeading(i); as heading) {
+                      <span class="step__detail">{{ heading }}</span>
                     }
                   } @else {
                     <span class="step__number">{{ activityNumber(i) }}</span>
@@ -356,27 +438,53 @@
                   <app-duration-input
                     formControlName="durationSeconds"
                     label="Duration"
+                    [allowEmpty]="true"
                     [min]="cardSecondsMin"
                     [max]="cardSecondsMax"
+                    hint="Leave blank to hold this card until Next."
                   />
 
+                  <mat-checkbox formControlName="autoAdvance">Auto-advance</mat-checkbox>
+                  <p class="field-hint">
+                    @if (isUntimed(i)) {
+                      Untimed cards wait for Next. Auto-advance applies when a duration is set.
+                    } @else {
+                      Starts the next step when the timer ends. Leave this off to wait for Next.
+                    }
+                  </p>
+
                   <mat-form-field appearance="outline" class="full">
-                    <mat-label>Comment (optional)</mat-label>
+                    <mat-label>Title (optional)</mat-label>
+                    <input
+                      matInput
+                      formControlName="title"
+                      [maxlength]="gapMessageMaxLength"
+                      placeholder="Rest"
+                    />
+                    <mat-hint>Shown on the card. Leave blank to show Card.</mat-hint>
+                  </mat-form-field>
+
+                  <mat-form-field appearance="outline" class="full">
+                    <mat-label>Description (optional)</mat-label>
                     <textarea
                       matInput
-                      rows="2"
-                      formControlName="message"
-                      [maxlength]="gapMessageMaxLength"
-                      placeholder="Rest for 60 seconds"
+                      rows="3"
+                      formControlName="description"
+                      placeholder="Breathe slowly and keep your shoulders down"
                     ></textarea>
-                    <mat-hint>Shown on the card while it counts down.</mat-hint>
+                    <mat-hint>Shown under the title, beside the image when there is one.</mat-hint>
                   </mat-form-field>
 
                   @if (useVideoContent) {
                     <div class="field-block">
-                      <mat-checkbox formControlName="useStill">Use a still from the video</mat-checkbox>
+                      <mat-checkbox
+                        formControlName="useStill"
+                        (change)="onUseStillChange(i, $event.checked)"
+                      >
+                        Use a still from the video
+                      </mat-checkbox>
                       <p class="field-hint">
-                        Freeze the video at a timestamp instead of filling the screen with colour.
+                        Freeze the video at a timestamp instead of filling the screen with colour or an image.
                       </p>
                     </div>
                   }
@@ -389,6 +497,56 @@
                       </mat-form-field>
                     </div>
                   } @else {
+                    <div class="card-image">
+                      @if (cardImageSrc(i); as imageSrc) {
+                        <img class="card-image__preview" [src]="imageSrc" alt="Card image" />
+                      }
+                      <div class="card-image__actions">
+                        <button
+                          mat-stroked-button
+                          type="button"
+                          [disabled]="uploadingIndex === i"
+                          (click)="cardImageInput.click()"
+                        >
+                          {{ cardImageSrc(i) ? 'Replace image' : 'Add image' }}
+                        </button>
+                        @if (cardImageSrc(i)) {
+                          <button mat-button type="button" (click)="clearCardImage(i)">
+                            Remove image
+                          </button>
+                        }
+                        <input
+                          #cardImageInput
+                          class="card-image__file"
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          (change)="onCardImageSelected(i, $event)"
+                        />
+                      </div>
+                      @if (uploadingIndex === i) {
+                        <p class="field-hint">Uploading image…</p>
+                      }
+                      @if (uploadError && uploadErrorIndex === i) {
+                        <p class="field-hint">{{ uploadError }}</p>
+                      }
+                      <p class="field-hint">
+                        JPEG, PNG, or WebP, up to 5 MB. The title and description sit with the image
+                        so they stay readable.
+                      </p>
+                    </div>
+                  }
+                  <div class="field-block">
+                    <mat-checkbox
+                      formControlName="overrideColours"
+                      (change)="onOverrideColoursChange(i, $event.checked)"
+                    >
+                      Override Godu colours
+                    </mat-checkbox>
+                    <p class="field-hint">
+                      Leave this off to use the card colours for this Godu.
+                    </p>
+                  </div>
+                  @if (entry.get('overrideColours')?.value) {
                     <div class="card-colours">
                       <label class="card-colours__swatch">
                         <span>Background</span>

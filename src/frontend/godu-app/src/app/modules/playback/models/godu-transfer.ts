@@ -1,13 +1,12 @@
 import { CreateStepsItemRequest, ApiStepDefinitionRequest, ApiVideoReferenceRequest } from './api-steps-item.model';
 import { GoduPlaybackSettings } from './godu-playback-settings';
 import {
-  DEFAULT_CARD_BACKGROUND,
-  DEFAULT_CARD_TEXT,
   activityCount,
-  normaliseCardColour,
   normaliseCardSeconds,
   normaliseGapMessage,
   normaliseGapSeconds,
+  normaliseOptionalCardColour,
+  resolveGoduCardColours,
   stepEntryKind,
 } from './step-entry';
 import { VideoProvider } from './video-provider.enum';
@@ -35,6 +34,10 @@ export interface GoduTransfer {
   startGapMessage?: string | null;
   repeatCount?: number | null;
   timingBeepSeconds?: number | null;
+  cardBackgroundColor?: string | null;
+  cardTextColor?: string | null;
+  coverImageId?: string | null;
+  externalUrl?: string | null;
   recommendedPlaybackSettings?: GoduPlaybackSettings | null;
   useVideoContent: boolean;
   video: ApiVideoReferenceRequest;
@@ -62,6 +65,10 @@ export function buildGoduTransfer(request: CreateStepsItemRequest): GoduTransfer
     startGapMessage: request.startGapMessage ?? null,
     repeatCount: request.repeatCount ?? null,
     timingBeepSeconds: request.timingBeepSeconds ?? null,
+    cardBackgroundColor: request.cardBackgroundColor ?? null,
+    cardTextColor: request.cardTextColor ?? null,
+    coverImageId: request.coverImageId ?? null,
+    externalUrl: request.externalUrl ?? null,
     recommendedPlaybackSettings: request.recommendedPlaybackSettings ?? null,
     useVideoContent: request.useVideoContent !== false,
     video: { ...request.video },
@@ -143,6 +150,11 @@ export function parseGoduTransfer(raw: string): GoduTransferParse {
   const repeatCount = readOptionalNumber(parsed['repeatCount']);
   const timingBeepSeconds = readOptionalNumber(parsed['timingBeepSeconds']);
   const gapSeconds = normaliseOptionalGap(parsed['gapSeconds']);
+  const goduColours = resolveGoduCardColours({
+    cardBackgroundColor: readString(parsed['cardBackgroundColor']),
+    cardTextColor: readString(parsed['cardTextColor']),
+    steps,
+  });
 
   return {
     ok: true,
@@ -162,6 +174,10 @@ export function parseGoduTransfer(raw: string): GoduTransferParse {
       repeatCount: repeatCount != null && repeatCount >= 2 ? Math.min(99, Math.floor(repeatCount)) : null,
       timingBeepSeconds:
         timingBeepSeconds != null && timingBeepSeconds > 0 ? Math.floor(timingBeepSeconds) : null,
+      cardBackgroundColor: goduColours.backgroundColor,
+      cardTextColor: goduColours.textColor,
+      coverImageId: readString(parsed['coverImageId']),
+      externalUrl: readString(parsed['externalUrl']),
       recommendedPlaybackSettings: readPlayback(parsed['recommendedPlaybackSettings']),
       useVideoContent: useVideo,
       video,
@@ -238,24 +254,30 @@ function readStep(
   }
 
   if (kind === 'card') {
-    const durationSeconds = normaliseCardSeconds(readOptionalNumber(value['durationSeconds']));
-    if (durationSeconds <= 0) {
-      return { ok: false, error: `${label} needs a card length.` };
+    const rawDuration = readOptionalNumber(value['durationSeconds']);
+    const durationSeconds =
+      rawDuration == null ? null : normaliseCardSeconds(rawDuration);
+    if (durationSeconds === 0) {
+      return { ok: false, error: `${label} needs a valid card length, or no duration.` };
     }
     const still = readOptionalNumber(value['stillSeconds']);
     return {
       order,
       kind: 'card',
-      title: null,
-      description: null,
+      title: readString(value['title']) || readString(value['message']),
+      description: readString(value['description']),
       startSeconds: 0,
       endSeconds: 0,
       durationSeconds,
-      autoAdvance: true,
+      autoAdvance: value['autoAdvance'] !== false,
       message: normaliseGapMessage(readString(value['message'])),
-      backgroundColor: normaliseCardColour(readString(value['backgroundColor']), DEFAULT_CARD_BACKGROUND),
-      textColor: normaliseCardColour(readString(value['textColor']), DEFAULT_CARD_TEXT),
+      backgroundColor: normaliseOptionalCardColour(readString(value['backgroundColor'])),
+      textColor: normaliseOptionalCardColour(readString(value['textColor'])),
       stillSeconds: useVideo && still != null && still >= 0 ? still : null,
+      imageId:
+        useVideo && still != null && still >= 0
+          ? null
+          : readString(value['imageId']) || null,
     };
   }
 

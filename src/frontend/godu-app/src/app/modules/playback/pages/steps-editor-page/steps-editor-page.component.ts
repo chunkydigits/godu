@@ -8,6 +8,7 @@ import {
   FormBuilder,
   FormGroup,
   ReactiveFormsModule,
+  ValidationErrors,
   Validators,
 } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -54,6 +55,8 @@ import {
   DEFAULT_CARD_BACKGROUND,
   DEFAULT_CARD_SECONDS,
   DEFAULT_CARD_TEXT,
+  cardHasColourOverride,
+  resolveGoduCardColours,
   DEFAULT_GAP_SECONDS,
   DEFAULT_STEP_CLIP_SECONDS,
   DEFAULT_STEP_ENTRY_KIND,
@@ -76,6 +79,7 @@ import {
   TIMING_BEEP_SECONDS_MIN,
   normalizeTimingBeepSeconds,
 } from '../../models/timing-beep';
+import { isExternalUrl, normaliseExternalUrl } from '../../models/external-url';
 import { usesVideoContent } from '../../models/video-reference.model';
 import { VideoProvider } from '../../models/video-provider.enum';
 import {
@@ -105,6 +109,10 @@ interface EditorSaveState {
 
 const LAYOUT_KEY = 'godu.editor.videoOnEnd';
 const COLLAPSE_KEY = 'godu.editor.videoCollapsed';
+
+function externalUrlValidator(control: AbstractControl): ValidationErrors | null {
+  return isExternalUrl(control.value as string | null) ? null : { externalUrl: true };
+}
 
 @Component({
   selector: 'app-steps-editor-page',
@@ -216,6 +224,11 @@ export class StepsEditorPageComponent {
       DEFAULT_TIMING_BEEP_SECONDS as number | null,
       [Validators.min(TIMING_BEEP_SECONDS_MIN), Validators.max(TIMING_BEEP_SECONDS_MAX)],
     ],
+    cardBackgroundColor: [DEFAULT_CARD_BACKGROUND],
+    cardTextColor: [DEFAULT_CARD_TEXT],
+    coverImageId: [''],
+    coverImageUrl: [''],
+    externalUrl: ['', [Validators.maxLength(2048), externalUrlValidator]],
     steps: this.fb.array<FormGroup>([this.createStepGroup(1)]),
   });
 
@@ -323,12 +336,36 @@ export class StepsEditorPageComponent {
     { initialValue: 0 },
   );
 
+  readonly cardColourSnapshot = toSignal(
+    merge(
+      this.form.controls.cardBackgroundColor.valueChanges,
+      this.form.controls.cardTextColor.valueChanges,
+    ).pipe(
+      startWith(null),
+      map(() => ({
+        backgroundColor: this.form.controls.cardBackgroundColor.value,
+        textColor: this.form.controls.cardTextColor.value,
+      })),
+    ),
+    {
+      initialValue: {
+        backgroundColor: DEFAULT_CARD_BACKGROUND,
+        textColor: DEFAULT_CARD_TEXT,
+      },
+    },
+  );
+
   readonly editorCardPreview = computed(() => {
     this.entryFocus();
+    this.cardColourSnapshot();
     if (this.previewVideoId()) {
       return null;
     }
-    return buildEditorCardPreview(this.stepsSnapshot(), this.focusedEntryIndex());
+    return buildEditorCardPreview(
+      this.stepsSnapshot(),
+      this.focusedEntryIndex(),
+      this.cardColourSnapshot(),
+    );
   });
 
   /** Keeps autofill subscribed for the component lifetime. */
@@ -439,6 +476,7 @@ export class StepsEditorPageComponent {
             }
             const noGaps = (item.gapSeconds ?? 0) <= 0;
             const noVideo = !usesVideoContent(item);
+            const goduColours = resolveGoduCardColours(item);
             this.form.patchValue(
               {
                 noVideoContent: noVideo,
@@ -463,6 +501,11 @@ export class StepsEditorPageComponent {
                 timingBeepSeconds: item.timingBeepSeconds ?? DEFAULT_TIMING_BEEP_SECONDS,
                 recommendedClipAudio: item.recommendedPlaybackSettings?.clipAudio ?? true,
                 recommendedVoiceCues: item.recommendedPlaybackSettings?.voiceCues ?? false,
+                cardBackgroundColor: goduColours.backgroundColor,
+                cardTextColor: goduColours.textColor,
+                coverImageId: item.coverImageId ?? '',
+                coverImageUrl: item.coverImageUrl ?? '',
+                externalUrl: item.externalUrl ?? '',
               },
               { emitEvent: true },
             );
@@ -485,11 +528,16 @@ export class StepsEditorPageComponent {
                   : kind === 'card'
                     ? this.createCardGroup(step.order, {
                         id: step.id,
-                        durationSeconds: step.durationSeconds ?? DEFAULT_CARD_SECONDS,
-                        message: step.message ?? '',
-                        backgroundColor: step.backgroundColor ?? DEFAULT_CARD_BACKGROUND,
-                        textColor: step.textColor ?? DEFAULT_CARD_TEXT,
+                        title: step.title || step.message || '',
+                        description: step.description ?? '',
+                        durationSeconds: step.durationSeconds ?? null,
+                        autoAdvance: step.autoAdvance,
+                        overrideColours: cardHasColourOverride(step, goduColours),
+                        backgroundColor: step.backgroundColor ?? goduColours.backgroundColor,
+                        textColor: step.textColor ?? goduColours.textColor,
                         stillSeconds: step.stillSeconds ?? null,
+                        imageId: step.imageId ?? null,
+                        imageUrl: step.imageUrl ?? null,
                       })
                     : this.createStepGroup(step.order, {
                         id: step.id,
@@ -608,12 +656,19 @@ export class StepsEditorPageComponent {
       videoInput.updateValueAndValidity({ emitEvent: false });
       this.form.controls.playGapPriorToStart.setValue(false, { emitEvent: true });
       this.form.controls.continuousSoundtrack.setValue(false, { emitEvent: false });
+      this.form.controls.externalUrl.setValidators([
+        Validators.maxLength(2048),
+        externalUrlValidator,
+      ]);
+      this.form.controls.externalUrl.updateValueAndValidity({ emitEvent: false });
       this.videoLookupPending.set(false);
       this.replaceBlankStepWithCard();
       return;
     }
     videoInput.setValidators([Validators.required]);
     videoInput.updateValueAndValidity({ emitEvent: false });
+    this.form.controls.externalUrl.clearValidators();
+    this.form.controls.externalUrl.updateValueAndValidity({ emitEvent: false });
   }
 
   private replaceBlankStepWithCard(): void {
@@ -631,7 +686,6 @@ export class StepsEditorPageComponent {
       this.createCardGroup(1, {
         id: raw.id,
         durationSeconds: DEFAULT_CARD_SECONDS,
-        message: '',
       }),
     );
     this.focusedEntryIndex.set(0);
@@ -877,6 +931,7 @@ export class StepsEditorPageComponent {
     const playGap = !!transfer.playGapPriorToStart && !noVideo;
     const repeat = resolvedRepeatCount(transfer) > 1;
     const timing = (transfer.timingBeepSeconds ?? 0) > 0;
+    const goduColours = resolveGoduCardColours(transfer);
     this.form.patchValue(
       {
         noVideoContent: noVideo,
@@ -898,6 +953,11 @@ export class StepsEditorPageComponent {
         timingBeepSeconds: transfer.timingBeepSeconds ?? DEFAULT_TIMING_BEEP_SECONDS,
         recommendedClipAudio: transfer.recommendedPlaybackSettings?.clipAudio ?? true,
         recommendedVoiceCues: transfer.recommendedPlaybackSettings?.voiceCues ?? false,
+        cardBackgroundColor: goduColours.backgroundColor,
+        cardTextColor: goduColours.textColor,
+        coverImageId: transfer.coverImageId ?? '',
+        coverImageUrl: '',
+        externalUrl: transfer.externalUrl ?? '',
       },
       { emitEvent: true },
     );
@@ -919,11 +979,15 @@ export class StepsEditorPageComponent {
             })
           : kind === 'card'
             ? this.createCardGroup(step.order, {
-                durationSeconds: step.durationSeconds ?? DEFAULT_CARD_SECONDS,
-                message: step.message ?? '',
-                backgroundColor: step.backgroundColor ?? DEFAULT_CARD_BACKGROUND,
-                textColor: step.textColor ?? DEFAULT_CARD_TEXT,
+                title: step.title || step.message || '',
+                description: step.description ?? '',
+                durationSeconds: step.durationSeconds ?? null,
+                autoAdvance: step.autoAdvance,
+                overrideColours: cardHasColourOverride(step, goduColours),
+                backgroundColor: step.backgroundColor ?? goduColours.backgroundColor,
+                textColor: step.textColor ?? goduColours.textColor,
                 stillSeconds: step.stillSeconds ?? null,
+                imageId: step.imageId ?? null,
               })
             : this.createStepGroup(step.order, {
                 title: step.title ?? '',
@@ -1283,31 +1347,41 @@ export class StepsEditorPageComponent {
     order: number,
     values?: {
       id?: string;
+      title?: string;
+      description?: string;
       durationSeconds?: number | null;
-      message?: string;
+      autoAdvance?: boolean;
+      overrideColours?: boolean;
       backgroundColor?: string | null;
       textColor?: string | null;
       stillSeconds?: number | null;
+      imageId?: string | null;
+      imageUrl?: string | null;
     },
   ) {
     const still = values?.stillSeconds != null && Number.isFinite(values.stillSeconds);
+    const duration =
+      values && 'durationSeconds' in values
+        ? (values.durationSeconds ?? null)
+        : DEFAULT_CARD_SECONDS;
     return this.fb.nonNullable.group({
       id: [values?.id ?? ''],
       order: [order],
       kind: ['card'],
+      title: [values?.title ?? '', [Validators.maxLength(GAP_MESSAGE_MAX_LENGTH)]],
+      description: [values?.description ?? ''],
       durationSeconds: [
-        values?.durationSeconds ?? DEFAULT_CARD_SECONDS,
-        [
-          Validators.required,
-          Validators.min(CARD_SECONDS_MIN),
-          Validators.max(CARD_SECONDS_MAX),
-        ],
+        duration,
+        [Validators.min(CARD_SECONDS_MIN), Validators.max(CARD_SECONDS_MAX)],
       ],
-      message: [values?.message ?? '', [Validators.maxLength(GAP_MESSAGE_MAX_LENGTH)]],
+      autoAdvance: [values?.autoAdvance ?? true],
+      overrideColours: [values?.overrideColours ?? false],
       backgroundColor: [values?.backgroundColor ?? DEFAULT_CARD_BACKGROUND],
       textColor: [values?.textColor ?? DEFAULT_CARD_TEXT],
       useStill: [still],
       stillSeconds: [still ? values?.stillSeconds ?? null : (null as number | null), [Validators.min(0)]],
+      imageId: [still ? '' : (values?.imageId ?? '')],
+      imageUrl: [still ? '' : (values?.imageUrl ?? '')],
     });
   }
 
@@ -1379,14 +1453,17 @@ export class StepsEditorPageComponent {
     if (
       activitySteps.some((s) => {
         if (s.kind === 'card') {
-          return !s.durationSeconds;
+          return s.durationSeconds === 0;
         }
         return s.endSeconds <= s.startSeconds || !s.title;
       })
     ) {
       return null;
     }
-    if (mapped.some((s) => (s.kind === 'gap' || s.kind === 'card') && s.durationSeconds === 0)) {
+    if (mapped.some((s) => s.kind === 'gap' && (s.durationSeconds == null || s.durationSeconds === 0))) {
+      return null;
+    }
+    if (mapped.some((s) => s.kind === 'card' && s.durationSeconds === 0)) {
       return null;
     }
 
@@ -1444,6 +1521,10 @@ export class StepsEditorPageComponent {
       startGapMessage,
       repeatCount,
       timingBeepSeconds,
+      cardBackgroundColor: raw.cardBackgroundColor || DEFAULT_CARD_BACKGROUND,
+      cardTextColor: raw.cardTextColor || DEFAULT_CARD_TEXT,
+      coverImageId: useVideo ? null : raw.coverImageId?.trim() || null,
+      externalUrl: useVideo ? null : normaliseExternalUrl(raw.externalUrl),
       recommendedPlaybackSettings: {
         clipAudio: !!raw.recommendedClipAudio,
         voiceCues: !!raw.recommendedVoiceCues,

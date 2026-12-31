@@ -3,16 +3,30 @@
   [class.instruction-card--preview]="preview"
   [class.instruction-card--overlay]="overlay"
   [class.instruction-card--stage]="stage"
+  [class.instruction-card--image]="!!imageSrc"
   [style.--card-bg]="background"
   [style.background]="overlay ? undefined : background"
   [style.color]="text"
   aria-live="polite"
 >
+  @if (imageSrc) {
+    <div class="instruction-card__media">
+      <img
+        class="instruction-card__image"
+        [src]="imageSrc"
+        alt=""
+        (error)="imageFailed = true"
+      />
+    </div>
+  }
   <div class="instruction-card__copy">
     @if (preview) {
       <p class="instruction-card__eyebrow">Up next</p>
     }
     <p class="instruction-card__title">{{ title }}</p>
+    @if (description) {
+      <p class="instruction-card__description">{{ description }}</p>
+    }
   </div>
   @if (remainingSeconds != null) {
     <div

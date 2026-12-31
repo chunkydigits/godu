@@ -194,12 +194,12 @@ describe('DemoStepsService related', () => {
     expect(writing.video.provider).toBe('none');
     expect(writing.steps.map((step) => step.kind)).toEqual(['card', 'gap', 'card']);
     expect(writing.steps[0]).toMatchObject({
-      message: 'Planning',
+      title: 'Planning',
       durationSeconds: 300,
       backgroundColor: '#02C998',
     });
     expect(writing.steps[2]).toMatchObject({
-      message: 'Write the creative writing piece',
+      title: 'Write the creative writing piece',
       durationSeconds: 900,
     });
   });

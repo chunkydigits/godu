@@ -1,5 +1,6 @@
 using Godu.Service.Analytics;
 using Godu.Service.Creators;
+using Godu.Service.Images;
 using Godu.Service.Email;
 using Godu.Service.Identity;
 using Godu.Service.PlayHistory;
@@ -18,6 +19,7 @@ public static class ServiceConfiguration
     {
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<ILinkedPlatformAccountService, LinkedPlatformAccountService>();
+        services.AddScoped<IImageService, ImageService>();
         services.AddScoped<IStepsItemService, StepsItemService>();
         services.AddScoped<ICreatorProfileService, CreatorProfileService>();
         services.AddScoped<ICreatorService, CreatorService>();

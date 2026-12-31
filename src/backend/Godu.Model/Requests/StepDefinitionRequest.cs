@@ -13,7 +13,7 @@ public sealed class StepDefinitionRequest
     /// <summary>"step", "gap", or "card"; treated as "step" when omitted.</summary>
     public string? Kind { get; set; }
 
-    /// <summary>Required for steps; gaps have no title. Enforced by kind.</summary>
+    /// <summary>Required for steps; optional on cards; gaps have no title. Enforced by kind.</summary>
     public string? Title { get; set; }
 
     public string? Description { get; set; }
@@ -43,4 +43,7 @@ public sealed class StepDefinitionRequest
 
     [Range(0, double.MaxValue)]
     public double? StillSeconds { get; set; }
+
+    [MaxLength(64)]
+    public string? ImageId { get; set; }
 }

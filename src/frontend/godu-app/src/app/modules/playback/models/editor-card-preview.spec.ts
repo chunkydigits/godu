@@ -8,7 +8,8 @@ describe('buildEditorCardPreview', () => {
         {
           kind: 'card',
           durationSeconds: 90,
-          message: 'Hold',
+          title: 'Hold',
+          description: 'Stay tall',
           backgroundColor: '#112233',
           textColor: '#ffffff',
         },
@@ -20,18 +21,36 @@ describe('buildEditorCardPreview', () => {
     expect(preview?.remainingSeconds).toBe(90);
     expect(preview?.card).toMatchObject({
       kind: 'card',
-      message: 'Hold',
+      title: 'Hold',
+      description: 'Stay tall',
       backgroundColor: '#112233',
-      textColor: '#ffffff',
+      textColor: '#FFFFFF',
       durationSeconds: 90,
     });
+  });
+
+  it('keeps a card image on the preview card', () => {
+    const preview = buildEditorCardPreview(
+      [
+        {
+          kind: 'card',
+          durationSeconds: 20,
+          imageId: 'img_01TESTIMAGEID000000000000',
+          imageUrl: '/api/images/img_01TESTIMAGEID000000000000',
+        },
+      ],
+      0,
+    );
+
+    expect(preview?.card?.imageId).toBe('img_01TESTIMAGEID000000000000');
+    expect(preview?.card?.imageUrl).toBe('/api/images/img_01TESTIMAGEID000000000000');
   });
 
   it('shows the next card as up next when a gap is selected', () => {
     const preview = buildEditorCardPreview(
       [
         { kind: 'gap', durationSeconds: 10, message: 'Breathe' },
-        { kind: 'card', durationSeconds: 30, message: 'Next hold', backgroundColor: '#02c998' },
+        { kind: 'card', durationSeconds: 30, title: 'Next hold', backgroundColor: '#02c998' },
       ],
       0,
     );
@@ -40,7 +59,45 @@ describe('buildEditorCardPreview', () => {
     expect(preview?.gapMessage).toBe('Breathe');
     expect(preview?.gapSeconds).toBe(10);
     expect(preview?.remainingSeconds).toBeNull();
-    expect(preview?.card?.message).toBe('Next hold');
+    expect(preview?.card?.title).toBe('Next hold');
+  });
+
+  it('uses Godu colours unless the card overrides them', () => {
+    const inherited = buildEditorCardPreview(
+      [{ kind: 'card', durationSeconds: 20, title: 'Hold', overrideColours: false }],
+      0,
+      { backgroundColor: '#112233', textColor: '#ffffff' },
+    );
+    expect(inherited?.card?.backgroundColor).toBe('#112233');
+    expect(inherited?.card?.textColor).toBe('#FFFFFF');
+
+    const overridden = buildEditorCardPreview(
+      [
+        {
+          kind: 'card',
+          durationSeconds: 20,
+          title: 'Hold',
+          overrideColours: true,
+          backgroundColor: '#445566',
+          textColor: '#eeeeee',
+        },
+      ],
+      0,
+      { backgroundColor: '#112233', textColor: '#ffffff' },
+    );
+    expect(overridden?.card?.backgroundColor).toBe('#445566');
+    expect(overridden?.card?.textColor).toBe('#EEEEEE');
+  });
+
+  it('previews an untimed card without a countdown', () => {
+    const preview = buildEditorCardPreview(
+      [{ kind: 'card', durationSeconds: null, title: 'Read this', autoAdvance: false }],
+      0,
+    );
+
+    expect(preview?.remainingSeconds).toBeNull();
+    expect(preview?.card?.durationSeconds).toBeNull();
+    expect(preview?.card?.autoAdvance).toBe(false);
   });
 
   it('does not preview a video step', () => {

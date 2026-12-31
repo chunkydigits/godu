@@ -300,7 +300,17 @@
 
             @if ((showVideoPane$ | async) !== false) {
               @if (state$ | async; as videoState) {
-                @if (instructionCard(videoState); as card) {
+                @if (showCardStartCover(item, videoState)) {
+                  <div class="viewer__card">
+                    <app-godu-cover-panel
+                      [title]="item.title"
+                      [description]="item.description"
+                      [imageUrl]="item.coverImageUrl"
+                      [imageId]="item.coverImageId"
+                      [externalUrl]="item.externalUrl"
+                    />
+                  </div>
+                } @else if (instructionCard(videoState); as card) {
                   <div class="viewer__card">
                     <app-instruction-card
                       [card]="card"
@@ -430,7 +440,11 @@
                   @if (state.phase !== 'ready' && state.phase !== 'idle') {
                     @if (isGap(state) && state.gapMessage) {
                       <p class="viewer__gap-message">{{ state.gapMessage }}</p>
-                    } @else if (state.selectedStep?.description) {
+                    } @else if (
+                      state.selectedStep?.description &&
+                      !instructionCard(state) &&
+                      !stillOverlay(state)
+                    ) {
                       <div
                         class="viewer__step-description"
                         [class.viewer__step-description--marquee]="descriptionMarquee"
@@ -494,7 +508,9 @@
                   </ng-template>
 
                   @if (state.phase === 'ready' || state.phase === 'idle') {
-                    <ng-container *ngTemplateOutlet="timerBlock" />
+                    @if (!showCardStartCover(item, state)) {
+                      <ng-container *ngTemplateOutlet="timerBlock" />
+                    }
                     <div class="viewer__start">
                       <div class="viewer__start-row" role="group" aria-label="Start playback">
                         <button

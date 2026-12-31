@@ -1,0 +1,99 @@
+:host {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.godu-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.85rem;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 1.1rem 1.15rem 1.25rem;
+  overflow: auto;
+  text-align: center;
+}
+
+.godu-cover--text-only {
+  justify-content: center;
+}
+
+.godu-cover__media {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.godu-cover__image-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.godu-cover__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 12px;
+}
+
+.godu-cover__copy {
+  flex: 0 0 auto;
+  width: 100%;
+}
+
+.godu-cover__title {
+  margin: 0;
+  max-width: 100%;
+  font-size: clamp(1.35rem, 5.4vw, 1.9rem);
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.godu-cover__description {
+  margin: 0.55rem 0 0;
+  max-width: 100%;
+  color: var(--steps-text-muted);
+  font-size: clamp(0.95rem, 3.2vw, 1.1rem);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.godu-cover__link {
+  display: inline-block;
+  margin-top: 0.7rem;
+  color: var(--steps-accent);
+  font-size: clamp(0.95rem, 3.2vw, 1.05rem);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+@media (max-width: 599px) {
+  .godu-cover {
+    gap: 0.6rem;
+    padding: 0.85rem 0.8rem 1rem;
+  }
+}

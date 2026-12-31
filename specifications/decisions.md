@@ -237,9 +237,10 @@ See `field-feedback.md` §3.
 | Decision | Choice |
 | --- | --- |
 | Entry kind | `card` sits with `step` and `gap`. Cards are numbered activity. Gaps are not. |
-| Card fields | Duration (1–3600s / 60 minutes), optional comment, background + text colour (default `#02c998` / `#002116`), or a TikTok still timestamp when video is on |
-| Playback | Colour card fills the viewer with a countdown. A still pauses the TikTok at that time and counts down over it |
-| No video | Creator may tick “Don’t use video content”. URL is then optional; only cards and gaps can be added; still timestamps are hidden |
+| Card fields | Optional title and description, duration (1–3600s / 60 minutes or blank to hold), a TikTok still timestamp when video is on, or an uploaded image. Existing comments load as the title. |
+| Card colours | Background + text colour are a Godu setting (default `#02c998` / `#002116`). A card may override them. |
+| Playback | Colour card fills the viewer with title, description, and countdown. An image sits with the copy so the text is not drawn over the picture. A still pauses the TikTok at that time and counts down over it |
+| No video | Creator may tick “Don’t use video content”. URL is then optional; only cards and gaps can be added; still timestamps are hidden. A cards-only Godu may have a cover image and an external site link. Before Start, the viewer shows the cover, title, description, and link instead of the first card |
 | Gaps before cards | Gap message + countdown, with the next card shown as “Up next” |
 | Public publish | Video Godus still require a TikTok the linked account owns. Card-only Godus can be published and shared; there is no source-video copyright check. |
 

@@ -43,6 +43,18 @@ public sealed class UpdateStepsItemRequest
     [Range(5, 600)]
     public int? TimingBeepSeconds { get; set; }
 
+    [MaxLength(7)]
+    public string? CardBackgroundColor { get; set; }
+
+    [MaxLength(7)]
+    public string? CardTextColor { get; set; }
+
+    [MaxLength(64)]
+    public string? CoverImageId { get; set; }
+
+    [MaxLength(2048)]
+    public string? ExternalUrl { get; set; }
+
     public GoduPlaybackSettings? RecommendedPlaybackSettings { get; set; }
 
     /// <summary>False for a cards-only Godu with no TikTok. Defaults to true.</summary>

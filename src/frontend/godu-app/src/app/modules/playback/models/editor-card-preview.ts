@@ -3,10 +3,11 @@ import { EditorEntryValue } from './editor-entry-request';
 import { StepDefinition } from './step-definition.model';
 import {
   DEFAULT_CARD_BACKGROUND,
-  DEFAULT_CARD_SECONDS,
   DEFAULT_CARD_TEXT,
   DEFAULT_GAP_SECONDS,
   isCardEntry,
+  resolveCardBackground,
+  resolveCardText,
   stepEntryKind,
 } from './step-entry';
 
@@ -18,9 +19,15 @@ export interface EditorCardPreview {
   gapSeconds: number | null;
 }
 
+export interface EditorCardColours {
+  backgroundColor?: string | null;
+  textColor?: string | null;
+}
+
 export function buildEditorCardPreview(
   entries: readonly EditorEntryValue[],
   selectedIndex: number,
+  goduColours?: EditorCardColours | null,
 ): EditorCardPreview | null {
   if (entries.length === 0) {
     return null;
@@ -34,10 +41,11 @@ export function buildEditorCardPreview(
   }
 
   if (kind === 'card') {
-    const card = toPreviewCard(selected, index + 1);
+    const card = toPreviewCard(selected, index + 1, goduColours);
     return {
       card,
-      remainingSeconds: card.durationSeconds ?? null,
+      remainingSeconds:
+        card.durationSeconds != null && card.durationSeconds > 0 ? card.durationSeconds : null,
       upNext: false,
       gapMessage: null,
       gapSeconds: null,
@@ -45,7 +53,7 @@ export function buildEditorCardPreview(
   }
 
   const next = nextActivity(entries, index);
-  const card = next && isCardEntry(next) ? toPreviewCard(next, index + 2) : null;
+  const card = next && isCardEntry(next) ? toPreviewCard(next, index + 2, goduColours) : null;
   const gapSeconds = parseSeconds(selected.durationSeconds) ?? DEFAULT_GAP_SECONDS;
   const gapMessage = selected.message?.trim() || null;
   if (!card && !gapMessage && gapSeconds <= 0) {
@@ -72,18 +80,32 @@ function nextActivity(
   return null;
 }
 
-function toPreviewCard(entry: EditorEntryValue, order: number): StepDefinition {
+function toPreviewCard(
+  entry: EditorEntryValue,
+  order: number,
+  goduColours?: EditorCardColours | null,
+): StepDefinition {
+  const override = entry.overrideColours === true;
   return {
     id: entry.id || 'preview',
     order,
     kind: 'card',
-    title: '',
+    title: entry.title?.trim() || entry.message?.trim() || '',
+    description: entry.description?.trim() || undefined,
     startSeconds: 0,
     endSeconds: 0,
-    durationSeconds: parseSeconds(entry.durationSeconds) ?? DEFAULT_CARD_SECONDS,
-    autoAdvance: true,
+    durationSeconds: parseSeconds(entry.durationSeconds),
+    autoAdvance: entry.autoAdvance !== false,
     message: entry.message?.trim() || null,
-    backgroundColor: entry.backgroundColor?.trim() || DEFAULT_CARD_BACKGROUND,
-    textColor: entry.textColor?.trim() || DEFAULT_CARD_TEXT,
+    backgroundColor: resolveCardBackground(
+      override || entry.overrideColours == null ? entry.backgroundColor : null,
+      goduColours?.backgroundColor ?? DEFAULT_CARD_BACKGROUND,
+    ),
+    textColor: resolveCardText(
+      override || entry.overrideColours == null ? entry.textColor : null,
+      goduColours?.textColor ?? DEFAULT_CARD_TEXT,
+    ),
+    imageId: entry.useStill ? null : entry.imageId?.trim() || null,
+    imageUrl: entry.useStill ? null : entry.imageUrl?.trim() || null,
   };
 }

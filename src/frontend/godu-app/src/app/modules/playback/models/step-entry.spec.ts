@@ -36,6 +36,9 @@ import {
   stepEntryKind,
   stillCardOverlay,
   visibleInstructionCard,
+  activityDisplayTitle,
+  cardHasColourOverride,
+  resolveGoduCardColours,
 } from './step-entry';
 
 /** step, gap, step, step */
@@ -66,6 +69,34 @@ describe('step entries', () => {
     expect(activityUsesClip({ kind: 'card' }, true)).toBe(false);
     expect(activityUsesClip({ kind: 'card', stillSeconds: 3 }, true)).toBe(true);
     expect(activityUsesClip({ kind: 'card', stillSeconds: 3 }, false)).toBe(false);
+  });
+
+  it('uses a card title, then a legacy comment, for the display name', () => {
+    expect(activityDisplayTitle({ kind: 'card', title: 'Rest', message: 'Hold' })).toBe('Rest');
+    expect(activityDisplayTitle({ kind: 'card', title: '', message: 'Hold' })).toBe('Hold');
+    expect(activityDisplayTitle({ kind: 'card' })).toBe('Card');
+  });
+
+  it('lifts legacy card colours onto the Godu and spots an override', () => {
+    const colours = resolveGoduCardColours({
+      steps: [
+        { kind: 'card', backgroundColor: '#112233', textColor: '#ffffff' },
+        { kind: 'card', backgroundColor: '#445566', textColor: '#ffffff' },
+      ],
+    });
+    expect(colours).toEqual({ backgroundColor: '#112233', textColor: '#FFFFFF' });
+    expect(
+      cardHasColourOverride(
+        { backgroundColor: '#445566', textColor: '#ffffff' },
+        colours,
+      ),
+    ).toBe(true);
+    expect(
+      cardHasColourOverride(
+        { backgroundColor: '#112233', textColor: '#ffffff' },
+        colours,
+      ),
+    ).toBe(false);
   });
 
   it('shows a colour card, and the next card during a gap', () => {
@@ -237,6 +268,15 @@ describe('step entries', () => {
     expect(autoStepsThrough([{ durationSeconds: null, autoAdvance: false, loopVideo: false }])).toBe(
       false,
     );
+    expect(
+      autoStepsThrough([{ kind: 'card', durationSeconds: 20, autoAdvance: true }]),
+    ).toBe(true);
+    expect(
+      autoStepsThrough([{ kind: 'card', durationSeconds: null, autoAdvance: true }]),
+    ).toBe(false);
+    expect(
+      autoStepsThrough([{ kind: 'card', durationSeconds: 20, autoAdvance: false }]),
+    ).toBe(false);
     expect(
       showsSessionTime([{ durationSeconds: null, autoAdvance: true, loopVideo: false }]),
     ).toBe(true);

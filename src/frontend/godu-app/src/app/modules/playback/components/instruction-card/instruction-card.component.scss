@@ -9,6 +9,7 @@
 }
 
 .instruction-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -24,6 +25,24 @@
   border-radius: 16px;
   text-align: center;
   overflow: hidden;
+}
+
+.instruction-card__media {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.instruction-card__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 12px;
 }
 
 .instruction-card--preview {
@@ -71,6 +90,16 @@
   overflow-wrap: anywhere;
 }
 
+.instruction-card__description {
+  margin: 0.45rem 0 0;
+  max-width: 100%;
+  font-size: clamp(0.95rem, 3.4vw, 1.15rem);
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  opacity: 0.92;
+}
+
 .instruction-card__countdown {
   flex: 1 1 auto;
   min-height: 0;
@@ -80,11 +109,19 @@
   width: 100%;
 }
 
+.instruction-card--image .instruction-card__countdown {
+  flex: 0 0 auto;
+}
+
 .instruction-card__dial {
   position: relative;
   width: min(16.5rem, 42vh, 82%);
   aspect-ratio: 1;
   max-height: 100%;
+}
+
+.instruction-card--image .instruction-card__dial {
+  width: min(11.5rem, 28vh, 62%);
 }
 
 .instruction-card__ring {
@@ -125,6 +162,10 @@
   line-height: 1;
 }
 
+.instruction-card--image .instruction-card__timer {
+  font-size: clamp(1.7rem, 8vw, 2.5rem);
+}
+
 @media (max-width: 599px) {
   .instruction-card {
     gap: 0.55rem;
@@ -137,6 +178,10 @@
 
   .instruction-card__dial {
     width: min(15rem, 40vh, 88%);
+  }
+
+  .instruction-card--image .instruction-card__dial {
+    width: min(10.5rem, 26vh, 70%);
   }
 }
 

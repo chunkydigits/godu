@@ -109,4 +109,61 @@ public sealed class StepDefinitionValidatorTests
 
         errors.Should().ContainSingle(e => e.Contains("between 1 and 3600"));
     }
+
+    [Fact]
+    public void Validate_WhenCardHasNoDuration_ThenAccepts()
+    {
+        var errors = StepDefinitionValidator.Validate(
+            [
+                new StepDefinitionRequest
+                {
+                    Order = 1,
+                    Kind = "card",
+                    DurationSeconds = null,
+                    AutoAdvance = false,
+                    Message = "Hold",
+                },
+            ],
+            useVideoContent: false);
+
+        errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Validate_WhenCardHasImageId_ThenAccepts()
+    {
+        var errors = StepDefinitionValidator.Validate(
+            [
+                new StepDefinitionRequest
+                {
+                    Order = 1,
+                    Kind = "card",
+                    DurationSeconds = 20,
+                    ImageId = "img_01TESTIMAGEID000000000000",
+                },
+            ],
+            useVideoContent: false);
+
+        errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Validate_WhenCardHasStillAndImage_ThenRejects()
+    {
+        var errors = StepDefinitionValidator.Validate(
+            [
+                new StepDefinitionRequest
+                {
+                    Order = 1,
+                    Kind = "card",
+                    DurationSeconds = 20,
+                    StillSeconds = 3,
+                    ImageId = "img_01TESTIMAGEID000000000000",
+                },
+            ],
+            videoDurationSeconds: 30,
+            useVideoContent: true);
+
+        errors.Should().ContainSingle(e => e.Contains("still or an image"));
+    }
 }
